@@ -234,10 +234,20 @@ function RouteAccessBoundary({ children, routeId }: RouteAccessBoundaryProps) {
 }
 
 function QuoteDraftBoundary({ children, routeId }: RouteAccessBoundaryProps) {
-    const { state } = useQuote();
+    const { state, detachedFromSourceQuote } = useQuote();
     const { isRetailer } = useAuth();
     const location = useLocation();
     const redirectPath = getQuoteDraftGuardRedirect(routeId, state, { isRetailer });
+
+    if (detachedFromSourceQuote) {
+        const params = new URLSearchParams(location.search);
+        const startingFromCrm = routeId === APP_ROUTE_IDS.quoteProductLines && params.get('start') === '1';
+        if (!startingFromCrm && (params.has('crmDealId') || params.has('quoteOwnerUid'))) {
+            params.delete('crmDealId');
+            params.delete('quoteOwnerUid');
+            return <Navigate to={{ pathname: redirectPath || location.pathname, search: params.toString(), hash: location.hash }} replace />;
+        }
+    }
 
     if (redirectPath) {
         return <Navigate to={withQuoteRouteContext(redirectPath, readQuoteRouteContext(location.search))} replace />;
@@ -558,7 +568,9 @@ export const appRoutes: RouteObject[] = [
                 path: APP_PATHS[APP_ROUTE_IDS.quoteProductLines].slice(1),
                 element: (
                     <RouteAccessBoundary routeId={APP_ROUTE_IDS.quoteProductLines}>
-                        <ProductLineSelectionPage />
+                        <QuoteDraftBoundary routeId={APP_ROUTE_IDS.quoteProductLines}>
+                            <ProductLineSelectionPage />
+                        </QuoteDraftBoundary>
                     </RouteAccessBoundary>
                 )
             },

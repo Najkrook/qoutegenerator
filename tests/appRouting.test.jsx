@@ -300,6 +300,7 @@ async function renderApp({
     auth = {},
     quoteState = createInitialQuoteState(),
     hasUnsavedChanges = hasUnsavedQuoteChanges(quoteState, null),
+    detachedFromSourceQuote = false,
     dispatch = vi.fn()
 } = {}) {
     const container = document.createElement('div');
@@ -311,7 +312,7 @@ async function renderApp({
     await act(async () => {
         root.render(
             <AuthContext.Provider value={authValue}>
-                <QuoteContext.Provider value={{ state: quoteState, dispatch, hasUnsavedChanges, workspaceGeneration: 0 }}>
+                <QuoteContext.Provider value={{ state: quoteState, dispatch, hasUnsavedChanges, workspaceGeneration: 0, detachedFromSourceQuote }}>
                     <RouterProvider router={router} />
                 </QuoteContext.Provider>
             </AuthContext.Provider>
@@ -353,6 +354,25 @@ afterEach(() => {
 });
 
 describe('app routing', () => {
+    it('drops the source owner and CRM context for the active copy, including browser back', async () => {
+        const sourceQuery = '?crmDealId=deal-1&quoteOwnerUid=other';
+        const summary = APP_PATHS[APP_ROUTE_IDS.quoteSummary];
+        const pricing = APP_PATHS[APP_ROUTE_IDS.quotePricing];
+        const { router, container } = await renderApp({
+            initialEntries: [pricing + sourceQuery, summary + sourceQuery],
+            auth: { accessLevel: 'full', canViewEverything: true },
+            detachedFromSourceQuote: true,
+            quoteState: {
+                ...createInitialQuoteState(), activeQuoteId: 'copy', quoteNumber: 'BRIXX-2', activeQuoteVersion: 1,
+                selectedLines: ['BaHaMa'], builderItems: [{ id: 'item-1', line: 'BaHaMa', qty: 1, addons: [] }]
+            }
+        });
+        expect(router.state.location).toMatchObject({ pathname: summary, search: '' });
+        expect(container.textContent).toContain('SummaryView');
+        await act(async () => { await router.navigate(-1); });
+        expect(router.state.location).toMatchObject({ pathname: pricing, search: '' });
+    });
+
     it.each(['quote-only', 'retailer'])('denies both 3D URLs to %s', async (accessLevel) => {
         for (const path of ['/sketch/3d', '/sketch/3d-prototype']) {
             const view = await renderApp({ initialEntries: [path], auth: { accessLevel } });

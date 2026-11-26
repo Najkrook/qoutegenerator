@@ -35,11 +35,14 @@ Access levels are `full` (admin), `quote-only`, `sketch-only`, `retailer`, and `
 | `npm run typecheck` | Check TypeScript |
 | `npm run test:confidence` | Selected regression suite |
 | `npm run test:run` | Full Vitest suite |
+| `npm run test:e2e` | Playwright browser tests; install Chromium first with `npx playwright install chromium` |
 | `npm run test:firestore` | Rules tests using the Firestore emulator; requires Java |
 | `npm run build` | Production build in `dist/` |
 | `npm run preview` | Preview the production build |
 
 For a focused test, use `npm run test:run -- tests/<name>.test.js`. All scripts are listed in `package.json`. Before pushing, run `powershell -ExecutionPolicy Bypass -File ./scripts/verify-git-safety.ps1`.
+
+The Playwright quote test uses a local test user and Firebase stubs. External HTTP requests are blocked, so it does not sign in to Firebase or save quotes to the remote project. It checks an unsaved draft through the summary and after a page reload.
 
 Firebase Hosting serves `dist/` with the SPA rewrite configured in `firebase.json`. Local rules edits take effect only after a separate rules deployment; keep rules and application access checks aligned.
 

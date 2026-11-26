@@ -37,7 +37,6 @@ import type {
     PdfThemeId,
     QuoteState,
     QuoteTotalsResult,
-    SavedQuoteStatePatch,
     SummaryExportProps
 } from '../types/contracts';
 
@@ -48,6 +47,8 @@ interface ActivityLogResultLike {
 interface PdfExportOptions {
     allowMissingQuoteNumber?: boolean;
 }
+
+type SaveAction = 'quote' | 'copy';
 
 function sanitizeFileNamePart(value: string): string {
     return String(value || '')
@@ -155,7 +156,9 @@ export function SummaryExport({
     const [previewUrl, setPreviewUrl] = useState('');
     const [previewError, setPreviewError] = useState('');
     const [isPreviewUpdating, setIsPreviewUpdating] = useState(true);
-    const [isSavingQuote, setIsSavingQuote] = useState(false);
+    const [savingAction, setSavingAction] = useState<SaveAction | null>(null);
+    const saveInFlight = useRef(false);
+    const isSavingQuote = savingAction !== null;
     const [orderRequest, setOrderRequest] = useState<OrderRequestRecord | null>(null);
     const [isLoadingOrderRequest, setIsLoadingOrderRequest] = useState(false);
     const [isSubmittingOrderRequest, setIsSubmittingOrderRequest] = useState(false);
@@ -275,6 +278,8 @@ export function SummaryExport({
         }
 
         let cancelled = false;
+        setOrderRequest(null);
+        setHasJustSubmittedOrderRequest(false);
         setIsLoadingOrderRequest(true);
 
         void orderRequestService.getOrderRequestByQuoteVersion({
@@ -283,9 +288,6 @@ export function SummaryExport({
         }).then((record) => {
             if (cancelled) return;
             setOrderRequest(record);
-            if (!record) {
-                setHasJustSubmittedOrderRequest(false);
-            }
         }).catch((error) => {
             if (cancelled) return;
             console.error('Failed to load current order request:', error);
@@ -471,13 +473,16 @@ export function SummaryExport({
         }
     };
 
-    const handleSaveQuote = async (): Promise<void> => {
-        if (isSavingQuote) return;
+    const handleSaveQuote = async (action: SaveAction): Promise<void> => {
+        if (saveInFlight.current) return;
 
         // Capture the editable source of this request before awaiting persistence.
         // Later edits must remain dirty, including edits made on another route.
         const savedSignature = quoteContentSignature(state);
-        setIsSavingQuote(true);
+        const isCopy = action === 'copy';
+        const errorLabel = isCopy ? 'Kunde inte spara kopian' : 'Kunde inte spara offerten';
+        saveInFlight.current = true;
+        setSavingAction(action);
         try {
             const ownerUid = quoteOwnerUid || user?.uid || '';
             const saveTarget = state.activeQuoteId
@@ -494,31 +499,31 @@ export function SummaryExport({
                 actor: user,
                 retailer,
                 state: preparedQuote.persistenceSnapshot,
-                target: saveTarget,
+                target: isCopy ? { kind: 'copy' } : saveTarget,
                 canManageAllQuotes: canViewEverything
             });
 
             if ('status' in outcome && outcome.status === 'not-saved') {
-                notifyError(`Kunde inte spara offerten: ${outcome.failure.message}`);
+                notifyError(`${errorLabel}: ${outcome.failure.message}`);
                 return;
             }
 
             const { isNewQuote, statePatch } = outcome;
-            const saveStatePatch: SavedQuoteStatePatch = statePatch;
-
             dispatch({
-                type: 'QUOTE_SAVED',
+                type: isCopy ? 'QUOTE_COPY_SAVED' : 'QUOTE_SAVED',
                 payload: {
                     generation: workspaceGeneration,
                     savedSignature,
-                    statePatch: saveStatePatch
+                    statePatch
                 }
             });
 
-            if (isNewQuote) {
+            if (isCopy) {
+                notifySuccess(`Kopian sparades med offertnummer ${statePatch.quoteNumber}.`);
+            } else if (isNewQuote) {
                 notifySuccess('Offerten sparades i Mina Offerter.');
             } else {
-                notifySuccess(`Offerten sparades som version ${saveStatePatch.activeQuoteVersion}.`);
+                notifySuccess(`Offerten sparades som version ${statePatch.activeQuoteVersion}.`);
             }
             if ('status' in outcome && outcome.status === 'saved-needs-crm-repair') {
                 notifyWarn(outcome.crm.status === 'relink-required'
@@ -527,9 +532,10 @@ export function SummaryExport({
             }
         } catch (error) {
             console.error('Failed to save quote:', error);
-            notifyError(`Kunde inte spara offerten: ${getErrorMessage(error, 'okänt fel')}`);
+            notifyError(`${errorLabel}: ${getErrorMessage(error, 'okänt fel')}`);
         } finally {
-            setIsSavingQuote(false);
+            saveInFlight.current = false;
+            setSavingAction(null);
         }
     };
 
@@ -634,71 +640,51 @@ export function SummaryExport({
                                         Tillbaka för att ändra priser
                                     </Button>
 
-                                    <div className="flex w-full flex-col items-stretch gap-3 xl:w-auto xl:items-end">
+                                    <div className="flex w-full min-w-0 flex-col items-stretch gap-3 xl:w-auto xl:items-end">
                                         {hasUnsavedChanges && (
                                             <p role="status" className="m-0 text-sm font-semibold text-text">Osparade ändringar</p>
                                         )}
-                                        {!hasQuoteNumber && (
+                                        {hasQuoteNumber && (
                                             <Button
-                                                onClick={() => {
-                                                    void handleSaveQuote();
-                                                }}
+                                                onClick={() => void handleExportPDF()}
                                                 disabled={isSavingQuote}
                                                 className="w-full sm:w-auto"
                                                 size="lg"
-                                                variant={hasUnsavedChanges ? 'warning' : 'primary'}
+                                                variant="primary"
                                             >
-                                                {isSavingQuote ? 'Sparar...' : saveLabel}
+                                                Skapa PDF
                                             </Button>
                                         )}
 
-                                        {hasQuoteNumber && (
-                                            <>
+                                        <div className="flex flex-col flex-wrap gap-2 sm:flex-row sm:justify-end">
+                                            <Button
+                                                onClick={() => void handleSaveQuote('quote')}
+                                                disabled={isSavingQuote}
+                                                size={hasQuoteNumber ? 'md' : 'lg'}
+                                                variant={hasUnsavedChanges ? 'warning' : hasQuoteNumber ? 'secondary' : 'primary'}
+                                            >
+                                                {savingAction === 'quote' ? 'Sparar...' : saveLabel}
+                                            </Button>
+                                            {state.activeQuoteId && (
                                                 <Button
-                                                    onClick={() => {
-                                                        void handleExportPDF();
-                                                    }}
-                                                    disabled={isSavingQuote}
-                                                    className="w-full sm:w-auto"
-                                                    size="lg"
-                                                    variant="primary"
+                                                    onClick={() => void handleSaveQuote('copy')}
+                                                    disabled={isSavingQuote || isSubmittingOrderRequest}
+                                                    className="!bg-neutral-700 !text-white hover:!bg-neutral-600"
                                                 >
-                                                    Skapa PDF
+                                                    {savingAction === 'copy' ? 'Sparar kopia...' : 'Spara som ny kopia'}
                                                 </Button>
-
-                                                <div className="flex flex-col flex-wrap gap-2 sm:flex-row sm:justify-end">
-                                                    <Button
-                                                        onClick={() => {
-                                                            void handleSaveQuote();
-                                                        }}
-                                                        disabled={isSavingQuote}
-                                                        variant={hasUnsavedChanges ? 'warning' : 'secondary'}
-                                                    >
-                                                        {isSavingQuote ? 'Sparar...' : saveLabel}
-                                                    </Button>
-
-                                                    <Button
-                                                        onClick={() => {
-                                                            void handleExportExcel();
-                                                        }}
-                                                        disabled={isSavingQuote}
-                                                    >
-                                                        Exportera Excel
-                                                    </Button>
-
-                                                    {state.activeQuoteId && (
-                                                        <Button
-                                                            onClick={() => {
-                                                                void handleCopyQuoteLink();
-                                                            }}
-                                                            disabled={isSavingQuote}
-                                                        >
-                                                            Kopiera länk
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                            </>
-                                        )}
+                                            )}
+                                            {hasQuoteNumber && (
+                                                <Button onClick={() => void handleExportExcel()} disabled={isSavingQuote}>
+                                                    Exportera Excel
+                                                </Button>
+                                            )}
+                                            {hasQuoteNumber && state.activeQuoteId && (
+                                                <Button onClick={() => void handleCopyQuoteLink()} disabled={isSavingQuote}>
+                                                    Kopiera länk
+                                                </Button>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             </section>

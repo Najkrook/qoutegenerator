@@ -4,7 +4,7 @@ import { createInitialQuoteState } from '../src/store/quoteStateSchema';
 import { hasUnsavedQuoteChanges, quoteContentSignature } from '../src/store/quoteChangeTracking';
 import { loadPersistedQuoteWorkspace, persistQuoteState, getQuoteStateStorageKey } from '../src/store/quoteStatePersistence';
 
-const initial = () => ({ state: createInitialQuoteState(), savedSignature: null, generation: 0 });
+const initial = () => ({ state: createInitialQuoteState(), savedSignature: null, generation: 0, detachedFromSourceQuote: false });
 const dirty = (workspace) => hasUnsavedQuoteChanges(workspace.state, workspace.savedSignature);
 const edit = (workspace, company) => quoteWorkspaceReducer(workspace, { type: 'UPDATE_CUSTOMER_INFO', payload: { company } });
 const receipt = (workspace, version = 1) => ({ type: 'QUOTE_SAVED', payload: {
@@ -85,5 +85,25 @@ describe('quote change tracking', () => {
         expect(envelope.state).not.toHaveProperty('savedSignature');
         storage.setItem(getQuoteStateStorageKey('a'), JSON.stringify(saved.state));
         expect(dirty(loadPersistedQuoteWorkspace('a', storage))).toBe(true);
+        expect(loadPersistedQuoteWorkspace('a', storage).detachedFromSourceQuote).toBe(false);
+    });
+
+    it('switches from v3 to a saved copy at v1, preserving later edits and rejecting stale receipts', () => {
+        const original = quoteWorkspaceReducer(initial(), receipt(initial(), 3));
+        const edited = edit(original, 'Edited before copy');
+        const copyReceipt = receipt(edited);
+        copyReceipt.type = 'QUOTE_COPY_SAVED';
+        copyReceipt.payload.statePatch = { ...copyReceipt.payload.statePatch, activeQuoteId: 'copy', quoteNumber: 'BRIXX-2' };
+        const copy = quoteWorkspaceReducer(edit(edited, 'Edited during copy'), copyReceipt);
+        expect(copy.state).toMatchObject({ activeQuoteId: 'copy', activeQuoteVersion: 1, customerInfo: { company: 'Edited during copy' } });
+        expect(dirty(copy)).toBe(true);
+        expect(dirty(edit(copy, 'Edited before copy'))).toBe(false);
+        expect(quoteWorkspaceReducer(copy, receipt(edited, 4))).toBe(copy);
+        const storage = storageMock();
+        persistQuoteState(copy.state, 'a', storage, copy.savedSignature, copy.detachedFromSourceQuote);
+        expect(loadPersistedQuoteWorkspace('a', storage).detachedFromSourceQuote).toBe(true);
+        const reopened = quoteWorkspaceReducer(edited, { type: 'HYDRATE_STATE', payload: original.state });
+        expect(quoteWorkspaceReducer(reopened, copyReceipt)).toBe(reopened);
+        expect(quoteWorkspaceReducer(copy, { type: 'HYDRATE_STATE', payload: original.state }).detachedFromSourceQuote).toBe(false);
     });
 });

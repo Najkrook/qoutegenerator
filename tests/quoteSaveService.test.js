@@ -326,6 +326,43 @@ describe('Quote Save module', () => {
         expect(revisionPaths(harness.firestore, 'actor-1', result.quote.quoteId)).toHaveLength(1);
     });
 
+    it('copies edited content to a separately numbered draft owned by the actor and versions it independently', async () => {
+        const { module, repository, dealStore } = createHarness({ deals: { 'deal-1': {} } });
+        const otherUser = { uid: 'source-owner', email: 'owner@example.com' };
+        const state = quoteState({ quoteStatus: 'sent', quoteValidityDays: 45 });
+        state.customerInfo.date = '2026-04-23';
+        let original = await module.save({ actor: otherUser, state, target: { kind: 'new', crmDealId: 'deal-1' } });
+        for (let version = 2; version <= 3; version++) {
+            original = await module.save({
+                actor: otherUser, state: { ...state, ...original.statePatch },
+                target: { kind: 'existing', quote: original.quote }
+            });
+        }
+        const edited = { ...state, ...original.statePatch, customerInfo: { ...state.customerInfo, reference: 'Alternativ B' } };
+        const copy = await module.save({ actor: ACTOR, state: edited, target: { kind: 'copy' } });
+        expect(copy.status).toBe('saved');
+        expect(copy.quote.ownerUid).toBe(ACTOR.uid);
+        expect(copy.quote.quoteId).not.toBe(original.quote.quoteId);
+        expect(copy.statePatch).toMatchObject({ activeQuoteVersion: 1, quoteStatus: 'draft' });
+        expect(copy.statePatch.quoteNumber).not.toBe(original.statePatch.quoteNumber);
+        const storedCopy = await repository.getQuoteLatestRevision({ userId: ACTOR.uid, quoteId: copy.quote.quoteId });
+        expect(storedCopy.metadata.crmDealId).toBeFalsy();
+        expect(storedCopy.revision.state).toMatchObject({
+            activeQuoteId: null, quoteNumber: null, activeQuoteVersion: 0, quoteStatus: 'draft',
+            customerInfo: { date: '2026-04-23', reference: 'Alternativ B' },
+            quoteValidityDays: 45, builderItems: state.builderItems
+        });
+
+        const next = await module.save({
+            actor: ACTOR, state: { ...edited, ...copy.statePatch }, target: { kind: 'existing', quote: copy.quote }
+        });
+        expect(next.statePatch).toMatchObject({ activeQuoteId: copy.quote.quoteId, activeQuoteVersion: 2 });
+        const storedOriginal = await repository.getQuoteLatestRevision({ userId: otherUser.uid, quoteId: original.quote.quoteId });
+        expect(storedOriginal.metadata).toMatchObject({ latestVersion: 3, status: 'sent', crmDealId: 'deal-1' });
+        expect(storedOriginal.revision.state.customerInfo.reference).toBe(state.customerInfo.reference);
+        expect(dealStore.get('deal-1').quoteId).toBe(original.quote.quoteId);
+    });
+
     it('persists a frozen commercial snapshot through the deep Quote Save seam', async () => {
         const originalCatalog = structuredClone(catalogData);
         const harness = createHarness({

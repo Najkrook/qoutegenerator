@@ -1180,7 +1180,7 @@ export interface QuoteRepositoryDeps {
 }
 
 export type QuoteReducerAction =
-    | { type: 'QUOTE_SAVED'; payload: { generation: number; savedSignature: string; statePatch: SavedQuoteStatePatch } }
+    | { type: 'QUOTE_SAVED' | 'QUOTE_COPY_SAVED'; payload: { generation: number; savedSignature: string; statePatch: SavedQuoteStatePatch } }
     | { type: 'SET_STEP'; payload: StepInput }
     | { type: 'HYDRATE_STATE'; payload: HydratedQuoteStatePayload }
     | { type: 'UPDATE_STATE'; payload: QuoteStatePatch }
@@ -1216,6 +1216,7 @@ export interface QuoteContextValue {
     state: QuoteState;
     hasUnsavedChanges: boolean;
     workspaceGeneration: number;
+    detachedFromSourceQuote: boolean;
     dispatch: (action: QuoteReducerAction) => void;
 }
 

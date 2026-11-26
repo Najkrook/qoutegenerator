@@ -37,6 +37,7 @@ const DEFAULT_REPAIR_DELAYS_MS = [1_500, 5_000, 15_000] as const;
 
 export type QuoteSaveTarget =
     | { kind: 'new'; ownerUid?: string | null; crmDealId?: string | null }
+    | { kind: 'copy' }
     | { kind: 'existing'; quote: QuoteReference; crmDealId?: string | null };
 
 export interface SaveQuoteRevisionInput {
@@ -729,7 +730,8 @@ export function createQuoteSaveModule({
             return authorizationFailure('invalid-draft', 'A Quote draft is required.');
         }
 
-        const target = input.target;
+        const isCopy = input.target?.kind === 'copy';
+        const target = isCopy ? { kind: 'new' as const } : input.target;
         if (!target || (target.kind !== 'new' && target.kind !== 'existing')) {
             return authorizationFailure('invalid-target', 'A valid Quote target is required.');
         }
@@ -767,7 +769,14 @@ export function createQuoteSaveModule({
             }
         }
 
-        const canonicalDraft = buildCanonicalDraft(input.state, input.retailer || null);
+        const draft: QuoteState = isCopy ? {
+            ...input.state,
+            activeQuoteId: null,
+            quoteNumber: null,
+            activeQuoteVersion: 0,
+            quoteStatus: 'draft'
+        } : input.state;
+        const canonicalDraft = buildCanonicalDraft(draft, input.retailer || null);
         if (!canonicalDraft || !hasSavableQuoteContent(canonicalDraft, Boolean(input.retailer))) {
             return authorizationFailure('invalid-draft', 'The Quote draft has no configured content to save.');
         }

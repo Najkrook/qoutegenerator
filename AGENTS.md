@@ -138,3 +138,18 @@ blast radius. Check `package.json` for the current script definitions.
 For shared state, routing, access, export, or rules changes, run the focused tests
 plus typecheck and the appropriate broader suite. If PowerShell blocks `npm.ps1`,
 run the command through `cmd /c npm ...`.
+
+### Testing the published portal
+
+For signed-in browser tests of `https://quotegenerator-d35ad.web.app`, the
+configured Windows workstation has a `quote-only` test account. Load its saved
+credential from the same Windows profile using PowerShell.
+
+```powershell
+$portalLogin = Import-Clixml -LiteralPath (Join-Path $env:LOCALAPPDATA 'BRIXX\QuoteGenerator\codex-offerttest.credential.xml')
+```
+
+Pass the email and password to Playwright through the local process's standard
+input. Check the page origin before filling the login form and keep credentials
+out of chat, command arguments, logs, and traces. After login, the portal shows
+`Offertarbete` for this account.

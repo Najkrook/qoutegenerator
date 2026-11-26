@@ -18,6 +18,7 @@ venv/
 # JS / tooling
 node_modules/
 .vite/
+output/playwright/
 
 # Secrets / credentials
 .env

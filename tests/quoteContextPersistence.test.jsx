@@ -4,7 +4,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QuoteProvider, useQuote } from '../src/store/QuoteContext';
-import { getQuoteStateStorageKey } from '../src/store/quoteStatePersistence';
+import { getQuoteStateStorageKey, loadPersistedQuoteState } from '../src/store/quoteStatePersistence';
 
 function PersistenceHarness() {
     const { dispatch } = useQuote();
@@ -51,6 +51,6 @@ describe('QuoteProvider persistence scheduling', () => {
             vi.advanceTimersByTime(1);
         });
 
-        expect(JSON.parse(localStorage.getItem(storageKey)).customerInfo.company).toBe('Debounce AB');
+        expect(loadPersistedQuoteState(ownerUid).customerInfo.company).toBe('Debounce AB');
     });
 });

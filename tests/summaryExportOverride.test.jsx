@@ -413,6 +413,7 @@ describe('SummaryExport PDF override', () => {
             button.textContent?.trim() === 'Spara offert'
         ))).toHaveLength(1);
         expect(container.textContent).not.toContain('Skapa PDF');
+        expect(container.textContent).not.toContain('Spara som ny kopia');
         expect(container.textContent).not.toContain('Exportera Excel');
         expect(findButton(container, 'Exportera PDF utan offertnummer').disabled).toBe(false);
 
@@ -562,6 +563,7 @@ describe('SummaryExport PDF override', () => {
 
         await clickButton(container, 'Spara ny version');
 
+        expect(findButton(container, 'Spara som ny kopia').disabled).toBe(true);
         expect(findButton(container, 'Skapa PDF').disabled).toBe(true);
         expect(findButton(container, 'Exportera Excel').disabled).toBe(true);
         expect(findButton(container, 'Kopiera länk').disabled).toBe(true);
@@ -582,6 +584,59 @@ describe('SummaryExport PDF override', () => {
         });
 
         expect(findButton(container, 'Skapa PDF').disabled).toBe(false);
+    });
+
+    it('saves the displayed quote as a copy once, even when both save actions are clicked together', async () => {
+        let finish;
+        quoteSaveState.save.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        const { container, dispatch } = await renderSummaryExport({
+            stateOverrides: { activeQuoteId: 'source', quoteNumber: 'BRIXX-1', activeQuoteVersion: 3 },
+            props: { crmDealId: 'source-deal', quoteOwnerUid: 'another-owner' }
+        });
+        const copy = findButton(container, 'Spara som ny kopia');
+        const version = findButton(container, 'Spara ny version');
+        expect(version.nextElementSibling).toBe(copy);
+        await act(async () => { copy.click(); copy.click(); version.click(); });
+        expect(quoteSaveState.save).toHaveBeenCalledTimes(1);
+        expect(quoteSaveState.save).toHaveBeenCalledWith(expect.objectContaining({
+            target: { kind: 'copy' },
+            state: expect.objectContaining({ activeQuoteId: 'source', customerInfo: expect.objectContaining({ date: '2026-04-23' }) })
+        }));
+        expect(copy.disabled && version.disabled).toBe(true);
+        expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'QUOTE_COPY_SAVED' }));
+        const statePatch = { activeQuoteId: 'copy', quoteNumber: 'BRIXX-2', activeQuoteVersion: 1, quoteStatus: 'draft' };
+        await act(async () => { finish({ status: 'saved', isNewQuote: true, statePatch }); });
+        expect(dispatch).toHaveBeenCalledWith({ type: 'QUOTE_COPY_SAVED', payload: expect.objectContaining({ statePatch }) });
+        expect(toastState.success).toHaveBeenCalledWith(expect.stringContaining('BRIXX-2'), expect.any(Object));
+    });
+
+    it('keeps the original active and allows retry when saving a copy fails', async () => {
+        quoteSaveState.save.mockResolvedValueOnce({ status: 'not-saved', failure: { message: 'offline' } });
+        const { container, dispatch } = await renderSummaryExport({
+            stateOverrides: { activeQuoteId: 'original', quoteNumber: 'BRIXX-1', activeQuoteVersion: 3 }
+        });
+        await clickButton(container, 'Spara som ny kopia');
+        expect(toastState.error).toHaveBeenCalledWith(expect.stringContaining('Kunde inte spara kopian'), expect.any(Object));
+        expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'QUOTE_COPY_SAVED' }));
+        expect(findButton(container, 'Spara som ny kopia').disabled).toBe(false);
+        expect(container.textContent).toContain('Osparade ändringar');
+    });
+
+    it('loads the retailer order status for the copy without carrying over the original order', async () => {
+        orderRequestState.getOrderRequestByQuoteVersion.mockResolvedValueOnce({ quoteId: 'original', quoteVersion: 3, status: 'new' });
+        const { container, rerender } = await renderSummaryExport({
+            authOverrides: { isRetailer: true, retailer: { id: 'retailer-1', pdfThemes: [] } },
+            stateOverrides: { activeQuoteId: 'original', quoteNumber: 'BRIXX-1', activeQuoteVersion: 3 }
+        });
+        expect(container.textContent).toContain('Registrerad för version v3.');
+        let finishLookup;
+        orderRequestState.getOrderRequestByQuoteVersion.mockReturnValueOnce(new Promise(resolve => { finishLookup = resolve; }));
+        await rerender({ activeQuoteId: 'copy', quoteNumber: 'BRIXX-2', activeQuoteVersion: 1 });
+        expect(container.textContent).not.toContain('Registrerad för version v3.');
+        expect(orderRequestState.getOrderRequestByQuoteVersion).toHaveBeenLastCalledWith({ quoteId: 'copy', quoteVersion: 1 });
+        await act(async () => { finishLookup(null); });
+        expect(findButton(container, 'Skicka orderförfrågan').disabled).toBe(false);
+        expect(orderRequestState.createOrderRequest).not.toHaveBeenCalled();
     });
 
     it('dispatches the saved identity and reports a durable CRM repair outcome', async () => {

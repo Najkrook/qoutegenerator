@@ -186,21 +186,29 @@ export interface QuoteWorkspace {
     state: QuoteState;
     savedSignature: string | null;
     generation: number;
+    detachedFromSourceQuote: boolean;
 }
 
 export function quoteWorkspaceReducer(workspace: QuoteWorkspace, action: QuoteReducerAction): QuoteWorkspace {
-    if (action.type === 'QUOTE_SAVED') {
+    if (action.type === 'QUOTE_SAVED' || action.type === 'QUOTE_COPY_SAVED') {
         const { generation, savedSignature, statePatch } = action.payload;
-        if (generation !== workspace.generation || statePatch.activeQuoteVersion < workspace.state.activeQuoteVersion) {
+        const isCopy = action.type === 'QUOTE_COPY_SAVED';
+        if (generation !== workspace.generation || (!isCopy && statePatch.activeQuoteVersion < workspace.state.activeQuoteVersion)) {
             return workspace;
         }
-        return { ...workspace, savedSignature, state: { ...workspace.state, ...statePatch } };
+        return {
+            state: { ...workspace.state, ...statePatch },
+            savedSignature,
+            generation: isCopy ? generation + 1 : generation,
+            detachedFromSourceQuote: isCopy || workspace.detachedFromSourceQuote
+        };
     }
     const state = quoteReducer(workspace.state, action);
     if (action.type === 'HYDRATE_STATE' || action.type === 'RESET_STATE' || action.type === 'RESET_QUOTE_DRAFT') {
         return {
             state,
             generation: workspace.generation + 1,
+            detachedFromSourceQuote: false,
             savedSignature: action.type === 'HYDRATE_STATE' && !state.activeQuoteId
                 ? null : quoteContentSignature(state)
         };
@@ -214,24 +222,24 @@ function UserQuoteStateProvider({ children, ownerUid }: UserQuoteStateProviderPr
         ownerUid,
         (initialOwnerUid) => ({ ...loadPersistedQuoteWorkspace(initialOwnerUid), generation: 0 })
     );
-    const { state, savedSignature, generation } = workspace;
+    const { state, savedSignature, generation, detachedFromSourceQuote } = workspace;
     const latestStateRef = useRef(workspace);
     latestStateRef.current = workspace;
 
     useEffect(() => {
         const timeoutId = globalThis.setTimeout(() => {
-            persistQuoteState(state, ownerUid, undefined, savedSignature);
+            persistQuoteState(state, ownerUid, undefined, savedSignature, detachedFromSourceQuote);
         }, 250);
 
         return () => {
             globalThis.clearTimeout(timeoutId);
         };
-    }, [ownerUid, state, savedSignature]);
+    }, [ownerUid, state, savedSignature, detachedFromSourceQuote]);
 
     useEffect(() => {
         const persistLatest = () => {
             const latest = latestStateRef.current;
-            persistQuoteState(latest.state, ownerUid, undefined, latest.savedSignature);
+            persistQuoteState(latest.state, ownerUid, undefined, latest.savedSignature, latest.detachedFromSourceQuote);
         };
         window.addEventListener('pagehide', persistLatest);
         return () => {
@@ -245,7 +253,8 @@ function UserQuoteStateProvider({ children, ownerUid }: UserQuoteStateProviderPr
             state,
             dispatch,
             hasUnsavedChanges: hasUnsavedQuoteChanges(state, savedSignature),
-            workspaceGeneration: generation
+            workspaceGeneration: generation,
+            detachedFromSourceQuote
         }}>
             {children}
         </QuoteContext.Provider>
