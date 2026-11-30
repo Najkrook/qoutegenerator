@@ -413,7 +413,7 @@ describe('SummaryExport PDF override', () => {
             button.textContent?.trim() === 'Spara offert'
         ))).toHaveLength(1);
         expect(container.textContent).not.toContain('Skapa PDF');
-        expect(container.textContent).not.toContain('Spara som ny kopia');
+        expect(container.textContent).not.toContain('Duplicera offert');
         expect(container.textContent).not.toContain('Exportera Excel');
         expect(findButton(container, 'Exportera PDF utan offertnummer').disabled).toBe(false);
 
@@ -563,7 +563,7 @@ describe('SummaryExport PDF override', () => {
 
         await clickButton(container, 'Spara ny version');
 
-        expect(findButton(container, 'Spara som ny kopia').disabled).toBe(true);
+        expect(findButton(container, 'Duplicera offert').disabled).toBe(true);
         expect(findButton(container, 'Skapa PDF').disabled).toBe(true);
         expect(findButton(container, 'Exportera Excel').disabled).toBe(true);
         expect(findButton(container, 'Kopiera länk').disabled).toBe(true);
@@ -593,7 +593,7 @@ describe('SummaryExport PDF override', () => {
             stateOverrides: { activeQuoteId: 'source', quoteNumber: 'BRIXX-1', activeQuoteVersion: 3 },
             props: { crmDealId: 'source-deal', quoteOwnerUid: 'another-owner' }
         });
-        const copy = findButton(container, 'Spara som ny kopia');
+        const copy = findButton(container, 'Duplicera offert');
         const version = findButton(container, 'Spara ny version');
         expect(version.nextElementSibling).toBe(copy);
         await act(async () => { copy.click(); copy.click(); version.click(); });
@@ -615,10 +615,10 @@ describe('SummaryExport PDF override', () => {
         const { container, dispatch } = await renderSummaryExport({
             stateOverrides: { activeQuoteId: 'original', quoteNumber: 'BRIXX-1', activeQuoteVersion: 3 }
         });
-        await clickButton(container, 'Spara som ny kopia');
+        await clickButton(container, 'Duplicera offert');
         expect(toastState.error).toHaveBeenCalledWith(expect.stringContaining('Kunde inte spara kopian'), expect.any(Object));
         expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'QUOTE_COPY_SAVED' }));
-        expect(findButton(container, 'Spara som ny kopia').disabled).toBe(false);
+        expect(findButton(container, 'Duplicera offert').disabled).toBe(false);
         expect(container.textContent).toContain('Osparade ändringar');
     });
 

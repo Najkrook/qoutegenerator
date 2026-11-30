@@ -631,59 +631,62 @@ export function SummaryExport({
                                     </div>
                                 )}
 
-                                <div className="flex flex-col items-stretch justify-between gap-4 rounded-panel border border-border bg-surface p-4 xl:flex-row xl:items-center">
-                                    <Button
-                                        onClick={handleBack}
-                                        className="w-full whitespace-nowrap xl:w-auto"
-                                        size="lg"
-                                    >
-                                        Tillbaka för att ändra priser
-                                    </Button>
-
-                                    <div className="flex w-full min-w-0 flex-col items-stretch gap-3 xl:w-auto xl:items-end">
-                                        {hasUnsavedChanges && (
-                                            <p role="status" className="m-0 text-sm font-semibold text-text">Osparade ändringar</p>
-                                        )}
-                                        {hasQuoteNumber && (
-                                            <Button
-                                                onClick={() => void handleExportPDF()}
-                                                disabled={isSavingQuote}
-                                                className="w-full sm:w-auto"
-                                                size="lg"
-                                                variant="primary"
-                                            >
-                                                Skapa PDF
+                                <div className="@container overflow-hidden rounded-panel border border-border bg-surface">
+                                    <div className="grid @2xl:grid-cols-[192px_minmax(0,1fr)]">
+                                        <div className="flex items-center justify-center border-b border-border p-4 @2xl:border-r @2xl:border-b-0">
+                                            <Button onClick={handleBack} className="w-full whitespace-nowrap @2xl:w-auto">
+                                                <span aria-hidden="true" className="mr-2">←</span>Ändra priser
                                             </Button>
-                                        )}
+                                        </div>
 
-                                        <div className="flex flex-col flex-wrap gap-2 sm:flex-row sm:justify-end">
-                                            <Button
-                                                onClick={() => void handleSaveQuote('quote')}
-                                                disabled={isSavingQuote}
-                                                size={hasQuoteNumber ? 'md' : 'lg'}
-                                                variant={hasUnsavedChanges ? 'warning' : hasQuoteNumber ? 'secondary' : 'primary'}
-                                            >
-                                                {savingAction === 'quote' ? 'Sparar...' : saveLabel}
-                                            </Button>
-                                            {state.activeQuoteId && (
+                                        <div className="min-w-0 p-4">
+                                            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                                                <h3 className="m-0 text-sm font-semibold text-text">Offertåtgärder</h3>
+                                                {hasUnsavedChanges && (
+                                                    <p role="status" className="m-0 flex items-center gap-2 text-xs font-semibold text-warning-text">
+                                                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-yellow-400" />
+                                                        Osparade ändringar
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <div className="grid grid-cols-1 gap-2 @sm:grid-cols-2 @lg:grid-cols-3">
+                                                {hasQuoteNumber && (
+                                                    <Button
+                                                        onClick={() => void handleExportPDF()}
+                                                        disabled={isSavingQuote}
+                                                        className="@sm:col-span-2"
+                                                        variant="primary"
+                                                    >
+                                                        Skapa PDF
+                                                    </Button>
+                                                )}
                                                 <Button
-                                                    onClick={() => void handleSaveQuote('copy')}
-                                                    disabled={isSavingQuote || isSubmittingOrderRequest}
-                                                    className="!bg-neutral-700 !text-white hover:!bg-neutral-600"
+                                                    onClick={() => void handleSaveQuote('quote')}
+                                                    disabled={isSavingQuote}
+                                                    variant={hasUnsavedChanges ? 'warning' : hasQuoteNumber ? 'secondary' : 'primary'}
                                                 >
-                                                    {savingAction === 'copy' ? 'Sparar kopia...' : 'Spara som ny kopia'}
+                                                    {savingAction === 'quote' ? 'Sparar...' : saveLabel}
                                                 </Button>
-                                            )}
-                                            {hasQuoteNumber && (
-                                                <Button onClick={() => void handleExportExcel()} disabled={isSavingQuote}>
-                                                    Exportera Excel
-                                                </Button>
-                                            )}
-                                            {hasQuoteNumber && state.activeQuoteId && (
-                                                <Button onClick={() => void handleCopyQuoteLink()} disabled={isSavingQuote}>
-                                                    Kopiera länk
-                                                </Button>
-                                            )}
+                                                {state.activeQuoteId && (
+                                                    <Button
+                                                        onClick={() => void handleSaveQuote('copy')}
+                                                        disabled={isSavingQuote || isSubmittingOrderRequest}
+                                                        className="!bg-neutral-700 !text-white hover:!bg-neutral-600"
+                                                    >
+                                                        {savingAction === 'copy' ? 'Duplicerar...' : 'Duplicera offert'}
+                                                    </Button>
+                                                )}
+                                                {hasQuoteNumber && (
+                                                    <Button onClick={() => void handleExportExcel()} disabled={isSavingQuote}>
+                                                        Exportera Excel
+                                                    </Button>
+                                                )}
+                                                {hasQuoteNumber && state.activeQuoteId && (
+                                                    <Button onClick={() => void handleCopyQuoteLink()} disabled={isSavingQuote}>
+                                                        Kopiera länk
+                                                    </Button>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
