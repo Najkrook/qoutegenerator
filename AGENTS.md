@@ -19,6 +19,8 @@ Active application code is TypeScript under `src/`; tests use Vitest under
   services. Prefer the smallest complete change over a parallel framework.
 - Do not report that a build, test suite, typecheck, or rules deployment is
   healthy unless it was verified in the current checkout.
+- Do not add comments to the code. Use clear names and straightforward
+  structure to convey intent.
 
 ## Architecture
 
@@ -123,6 +125,12 @@ Active application code is TypeScript under `src/`; tests use Vitest under
   source and tests.
 
 ## Verification
+
+**Verification is one of the most important skills.** Always verify your own
+work from the user's perspective before calling it complete. Use the same entry
+point and workflow the user would use, and check that the requested outcome is
+visible or usable there. If any part cannot be verified, say what remains
+unverified and why.
 
 Run the narrowest relevant tests first, then expand according to the change's
 blast radius. Check `package.json` for the current script definitions.
