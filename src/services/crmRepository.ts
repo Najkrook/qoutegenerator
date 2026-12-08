@@ -17,6 +17,7 @@ import type {
     CrmContact,
     CrmContactDuplicateQuery,
     CrmContactListOptions,
+    CrmCustomerDirectory,
     CrmCreateActivityInput,
     CrmCreateCompanyInput,
     CrmCreateContactInput,
@@ -602,15 +603,19 @@ function buildArchiveAudit(actor: CrmActor, nowMs: number, archived: boolean) {
     };
 }
 
+function sortRecords<T extends { id: string }>(records: T[], getSortValue: (record: T) => number): T[] {
+    return [...records].sort((left, right) => {
+        const valueDiff = getSortValue(right) - getSortValue(left);
+        return valueDiff || right.id.localeCompare(left.id);
+    });
+}
+
 function pageRecords<T extends { id: string }>(
     records: T[],
     options: CrmListOptions,
     getSortValue: (record: T) => number
 ): CrmPage<T> {
-    const sorted = [...records].sort((left, right) => {
-        const valueDiff = getSortValue(right) - getSortValue(left);
-        return valueDiff || right.id.localeCompare(left.id);
-    });
+    const sorted = sortRecords(records, getSortValue);
     const cursor = options.cursor;
     let startIndex = 0;
     if (cursor) {
@@ -667,10 +672,10 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
     async function readCollection<T>(
         collectionName: string,
         normalize: (id: string, value: unknown) => T,
-        sortField = 'updatedAtMs'
+        sortField: string | null = 'updatedAtMs'
     ): Promise<T[]> {
         const source = makeCollection(dbRef, collectionName);
-        const snapshot = await readDocs(makeQuery(source, makeOrderBy(sortField, 'desc')));
+        const snapshot = await readDocs(sortField ? makeQuery(source, makeOrderBy(sortField, 'desc')) : source);
         return snapshot.docs.map((snap) => normalize(toStringValue(snap.id), snap.data() || {}));
     }
 
@@ -1083,19 +1088,44 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
         return pageRecords(records, options, (record) => record.occurredAtMs || record.createdAtMs);
     }
 
+    async function listOpenTasks(): Promise<CrmActivity[]> {
+        const activities = await readCollection(CRM_COLLECTIONS.activities, normalizeCrmActivity, null);
+        const tasks = activities.filter((activity) => !activity.archived && activity.type === 'task' && activity.status === 'open');
+        return sortRecords(tasks, (activity) => activity.occurredAtMs);
+    }
+
+    async function listDealActivities(dealId: string): Promise<CrmActivity[]> {
+        const id = requiredId(dealId, 'dealId');
+        return (await readCollection(CRM_COLLECTIONS.activities, normalizeCrmActivity, 'occurredAtMs'))
+            .filter((activity) => !activity.archived && activity.dealId === id);
+    }
+
     async function refreshDealActivityDates(dealId: string | null, actor: CrmActor): Promise<void> {
         if (!dealId) return;
-        const deal = await getDeal(dealId);
-        if (!deal) return;
-        const activities = (await readCollection(CRM_COLLECTIONS.activities, normalizeCrmActivity, 'occurredAtMs'))
-            .filter((activity) => activity.dealId === dealId);
-        const dates = deriveDealActivityDates(activities);
-        const updatedDeal = normalizeCrmDeal(dealId, {
-            ...deal,
-            ...dates,
-            ...buildUpdateAudit(actor, now())
-        });
-        await persist(CRM_COLLECTIONS.deals, dealId, updatedDeal);
+        const dealRef = entityRef(CRM_COLLECTIONS.deals, dealId);
+        const apply = async (
+            reader: CrmTransaction['get'],
+            writer: (ref: CrmDocRef, payload: UnknownRecord, options?: { merge?: boolean }) => void | Promise<unknown>
+        ): Promise<void> => {
+            const activities = await listDealActivities(dealId);
+            const snapshot = await reader(dealRef);
+            if (!snapshot.exists()) return;
+            const deal = normalizeCrmDeal(dealId, {
+                ...snapshot.data(),
+                ...deriveDealActivityDates(activities),
+                ...buildUpdateAudit(actor, now())
+            });
+            await writer(dealRef, deal as unknown as UnknownRecord, { merge: true });
+        };
+
+        if (transact) {
+            await transact(dbRef, (transaction) => apply(
+                (ref) => transaction.get(ref),
+                (ref, payload, options) => transaction.set(ref, payload, options)
+            ));
+        } else {
+            await apply(readDoc, writeDoc);
+        }
     }
 
     async function refreshDealActivityDatesSafely(dealId: string | null, actor: CrmActor): Promise<void> {
@@ -1338,6 +1368,21 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
         return { companies, contacts, deals };
     }
 
+    async function listCustomerDirectory(): Promise<CrmCustomerDirectory> {
+        const [companies, contacts, deals] = await Promise.all([
+            readCollection(CRM_COLLECTIONS.companies, normalizeCrmCompany),
+            readCollection(CRM_COLLECTIONS.contacts, normalizeCrmContact),
+            readCollection(CRM_COLLECTIONS.deals, normalizeCrmDeal)
+        ]);
+        const activeByUpdatedAt = <T extends CrmCompany | CrmContact | CrmDeal>(records: T[]): T[] =>
+            sortRecords(records.filter((record) => !record.archived), (record) => record.updatedAtMs);
+        return {
+            companies: activeByUpdatedAt(companies),
+            contacts: activeByUpdatedAt(contacts),
+            deals: activeByUpdatedAt(deals)
+        };
+    }
+
     async function writeQuoteLink(
         input: CrmLinkDealToQuoteInput,
         options: {
@@ -1520,6 +1565,7 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
     }
 
     return {
+        listCustomerDirectory,
         getCompany,
         listCompanies,
         createCompany,
@@ -1543,6 +1589,8 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
         changeDealStage: writeDealStage,
         getActivity,
         listActivities,
+        listOpenTasks,
+        listDealActivities,
         createActivity,
         updateActivity,
         completeActivity: (input) => setActivityCompleted(input, true),

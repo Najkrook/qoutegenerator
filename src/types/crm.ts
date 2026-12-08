@@ -178,6 +178,12 @@ export interface CrmSearchResults {
     deals: CrmPage<CrmDeal>;
 }
 
+export interface CrmCustomerDirectory {
+    companies: CrmCompany[];
+    contacts: CrmContact[];
+    deals: CrmDeal[];
+}
+
 export interface CrmCreateCompanyInput {
     actor: CrmActor;
     id?: string;
@@ -396,6 +402,7 @@ export interface CrmUnlinkDealFromQuoteInput {
 }
 
 export interface CrmRepository {
+    listCustomerDirectory(): Promise<CrmCustomerDirectory>;
     getCompany(companyId: string): Promise<CrmCompany | null>;
     listCompanies(options?: CrmListOptions): Promise<CrmPage<CrmCompany>>;
     createCompany(input: CrmCreateCompanyInput): Promise<CrmCompany>;
@@ -422,6 +429,8 @@ export interface CrmRepository {
 
     getActivity(activityId: string): Promise<CrmActivity | null>;
     listActivities(options?: CrmActivityListOptions): Promise<CrmPage<CrmActivity>>;
+    listOpenTasks(): Promise<CrmActivity[]>;
+    listDealActivities(dealId: string): Promise<CrmActivity[]>;
     createActivity(input: CrmCreateActivityInput): Promise<CrmActivity>;
     updateActivity(input: CrmUpdateActivityInput): Promise<CrmActivity>;
     completeActivity(input: CrmCompleteActivityInput): Promise<CrmActivity>;

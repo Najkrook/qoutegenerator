@@ -1,41 +1,37 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { crmRepository } from '../../services/crmRepository';
+import { notifyError, notifySuccess } from '../../services/notificationService';
 import { useAuth } from '../../store/AuthContext';
-import type { CrmActivity, CrmCompany, CrmDeal } from '../../types/crm';
+import type { CrmActivity, CrmCustomerDirectory, CrmDeal } from '../../types/crm';
 import { getCrmActor, useCrmLoader } from './crmHooks';
 import {
     CRM_PATHS,
-    ActivityTimeline,
-    CrmMetric,
     CrmPanel,
     CrmShell,
-    EmptyState,
     ErrorState,
     LoadingState,
     StageBadge,
+    TaskRescheduleControl,
     formatCrmDate,
-    formatCurrencySek,
     isOpenDeal,
     isOpenTask,
     isOverdueTask,
     isSameLocalDay,
-    primaryButtonClass,
     secondaryButtonClass
 } from './crmShared';
 
-interface DashboardData {
-    companies: CrmCompany[];
-    deals: CrmDeal[];
+interface DashboardData extends CrmCustomerDirectory {
     activities: CrmActivity[];
 }
 
+const EMPTY_DASHBOARD: DashboardData = { companies: [], contacts: [], deals: [], activities: [] };
+const recordLinkClass = 'break-words text-text-primary underline decoration-text-secondary/60 underline-offset-4 hover:text-primary';
+
 export interface CrmDashboardSummary {
-    openPipelineValue: number;
-    wonCount: number;
-    lostCount: number;
     overdueTasks: CrmActivity[];
     todayTasks: CrmActivity[];
+    upcomingTasks: CrmActivity[];
     dealsWithoutFollowUp: CrmDeal[];
 }
 
@@ -44,234 +40,234 @@ export function buildCrmDashboardSummary(
     activities: CrmActivity[],
     now = Date.now()
 ): CrmDashboardSummary {
-    const openDeals = deals.filter(isOpenDeal);
-    const openTasks = activities.filter(isOpenTask);
+    const overdueTasks: CrmActivity[] = [];
+    const todayTasks: CrmActivity[] = [];
+    const upcomingTasks: CrmActivity[] = [];
+    const dealsWithFollowUp = new Set<string>();
+    const openTasks = activities.filter(isOpenTask).sort((left, right) => (
+        (left.dueAtMs || Number.MAX_SAFE_INTEGER) - (right.dueAtMs || Number.MAX_SAFE_INTEGER)
+    ));
+
+    for (const task of openTasks) {
+        if (task.dealId && task.dueAtMs) dealsWithFollowUp.add(task.dealId);
+        if (isOverdueTask(task, now)) {
+            overdueTasks.push(task);
+        } else if (isSameLocalDay(task.dueAtMs, now)) {
+            todayTasks.push(task);
+        } else {
+            upcomingTasks.push(task);
+        }
+    }
 
     return {
-        openPipelineValue: openDeals.reduce((sum, deal) => sum + (Number(deal.valueSek) || 0), 0),
-        wonCount: deals.filter((deal) => !deal.archived && deal.stage === 'won').length,
-        lostCount: deals.filter((deal) => !deal.archived && deal.stage === 'lost').length,
-        overdueTasks: openTasks
-            .filter((activity) => isOverdueTask(activity, now))
-            .sort((left, right) => left.dueAtMs - right.dueAtMs),
-        todayTasks: openTasks
-            .filter((activity) => isSameLocalDay(activity.dueAtMs, now))
-            .sort((left, right) => left.dueAtMs - right.dueAtMs),
-        dealsWithoutFollowUp: openDeals
-            .filter((deal) => !deal.nextActivityAtMs)
+        overdueTasks,
+        todayTasks,
+        upcomingTasks,
+        dealsWithoutFollowUp: deals
+            .filter((deal) => isOpenDeal(deal) && !dealsWithFollowUp.has(deal.id))
             .sort((left, right) => right.updatedAtMs - left.updatedAtMs)
     };
 }
 
-export function CrmDashboardPage() {
-    const { user } = useAuth();
-    const [completingId, setCompletingId] = useState<string | null>(null);
+interface RecordLink {
+    to: string;
+    label: string;
+}
 
-    const load = useCallback(async (): Promise<DashboardData> => {
-        const [companiesPage, dealsPage, activitiesPage] = await Promise.all([
-            crmRepository.listCompanies({ pageSize: 250 }),
-            crmRepository.listDeals({ pageSize: 250 }),
-            crmRepository.listActivities({ pageSize: 250 })
-        ]);
+function FollowUpRow({
+    activity,
+    customer,
+    deal,
+    overdue,
+    onComplete,
+    onRescheduled
+}: {
+    activity: CrmActivity;
+    customer?: RecordLink;
+    deal?: CrmDeal;
+    overdue: boolean;
+    onComplete: (activity: CrmActivity) => Promise<void>;
+    onRescheduled: (activity: CrmActivity) => void;
+}) {
+    const [completing, setCompleting] = useState(false);
+    const [rescheduling, setRescheduling] = useState(false);
 
-        return {
-            companies: companiesPage.items,
-            deals: dealsPage.items,
-            activities: activitiesPage.items
-        };
-    }, []);
-
-    const { data, loading, error, reload, updateData } = useCrmLoader<DashboardData>(
-        load,
-        { companies: [], deals: [], activities: [] },
-        'Kunde inte ladda CRM-översikten.'
-    );
-
-    const summary = useMemo(
-        () => buildCrmDashboardSummary(data.deals, data.activities),
-        [data.activities, data.deals]
-    );
-    const companyById = useMemo(
-        () => new Map(data.companies.map((company) => [company.id, company])),
-        [data.companies]
-    );
-    const recentOutcomes = useMemo(
-        () => data.deals
-            .filter((deal) => !deal.archived && (deal.stage === 'won' || deal.stage === 'lost'))
-            .sort((left, right) => right.updatedAtMs - left.updatedAtMs)
-            .slice(0, 6),
-        [data.deals]
-    );
-
-    const handleComplete = async (activity: CrmActivity): Promise<void> => {
-        if (completingId) return;
-        setCompletingId(activity.id);
+    const complete = async (): Promise<void> => {
+        if (completing || rescheduling) return;
+        setCompleting(true);
         try {
-            await crmRepository.completeActivity({
-                activityId: activity.id,
-                actor: getCrmActor(user)
-            });
-            reload();
-        } catch (completeError) {
-            console.error('Failed to complete CRM activity:', completeError);
+            await onComplete(activity);
         } finally {
-            setCompletingId(null);
+            setCompleting(false);
         }
     };
 
     return (
-        <CrmShell
-            title="Sälj-CRM"
-            description="Pipeline, kunder och nästa uppföljningar samlade på en plats."
-            actions={(
-                <>
-                    <Link to={CRM_PATHS.activities} className={secondaryButtonClass}>Ny aktivitet</Link>
-                    <Link to={CRM_PATHS.pipeline} className={primaryButtonClass}>Öppna pipeline</Link>
-                </>
-            )}
-        >
-            {loading ? <LoadingState /> : null}
+        <li className="py-4 first:pt-0 last:pb-0">
+            <article className="space-y-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <h4 className="min-w-0 break-words text-sm font-semibold text-text-primary">
+                        {activity.subject || 'Uppföljning'}
+                    </h4>
+                    {activity.dueAtMs ? (
+                        <time
+                            dateTime={new Date(activity.dueAtMs).toISOString()}
+                            className={overdue ? 'text-xs font-semibold text-danger' : 'text-xs text-text-secondary'}
+                        >
+                            {formatCrmDate(activity.dueAtMs, true)}
+                        </time>
+                    ) : <p className="text-xs text-text-secondary">Datum saknas</p>}
+                </div>
+                {customer || deal ? (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                        {customer ? <Link to={customer.to} className={recordLinkClass}>{customer.label}</Link> : null}
+                        {deal ? <Link to={CRM_PATHS.deal(deal.id)} className={recordLinkClass}>{deal.title}</Link> : null}
+                    </div>
+                ) : null}
+                {activity.notes ? (
+                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-text-secondary">{activity.notes}</p>
+                ) : null}
+                <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                        type="button"
+                        className={secondaryButtonClass + ' min-h-9 px-3 py-1.5 text-xs'}
+                        disabled={completing || rescheduling}
+                        onClick={() => void complete()}
+                    >
+                        {completing ? 'Markerar...' : 'Markera som klar'}
+                    </button>
+                    <TaskRescheduleControl
+                        activity={activity}
+                        disabled={completing}
+                        onMovingChange={setRescheduling}
+                        onRescheduled={onRescheduled}
+                    />
+                </div>
+            </article>
+        </li>
+    );
+}
+
+export function CrmDashboardPage() {
+    const { user } = useAuth();
+    const [localDay, setLocalDay] = useState(Date.now);
+
+    useEffect(() => {
+        const nextMidnight = new Date(localDay);
+        nextMidnight.setHours(24, 0, 0, 0);
+        const timer = window.setTimeout(() => setLocalDay(Date.now()), Math.max(0, nextMidnight.getTime() - Date.now()));
+        return () => window.clearTimeout(timer);
+    }, [localDay]);
+
+    const load = useCallback(async (): Promise<DashboardData> => {
+        const [directory, activities] = await Promise.all([
+            crmRepository.listCustomerDirectory(),
+            crmRepository.listOpenTasks()
+        ]);
+        return { ...directory, activities };
+    }, []);
+
+    const { data, loading, error, reload, updateData } = useCrmLoader(
+        load,
+        EMPTY_DASHBOARD,
+        'Kunde inte ladda uppföljningarna.'
+    );
+
+    const summary = useMemo(
+        () => buildCrmDashboardSummary(data.deals, data.activities, localDay),
+        [data.activities, data.deals, localDay]
+    );
+    const companyById = useMemo(() => new Map(data.companies.map((company) => [company.id, company])), [data.companies]);
+    const contactById = useMemo(() => new Map(data.contacts.map((contact) => [contact.id, contact])), [data.contacts]);
+    const dealById = useMemo(() => new Map(data.deals.map((deal) => [deal.id, deal])), [data.deals]);
+
+    const getCustomerLink = (companyId?: string | null, contactId?: string | null): RecordLink | undefined => {
+        const contact = contactById.get(contactId || '');
+        const company = companyById.get(companyId || '') || companyById.get(contact?.companyId || '');
+        if (company) return { to: CRM_PATHS.company(company.id), label: company.name };
+        if (contact) return { to: CRM_PATHS.contact(contact.id), label: contact.name };
+    };
+
+    const updateTask = (updatedActivity: CrmActivity): void => {
+        updateData((current) => ({
+            ...current,
+            activities: isOpenTask(updatedActivity)
+                ? current.activities.map((activity) => activity.id === updatedActivity.id ? updatedActivity : activity)
+                : current.activities.filter((activity) => activity.id !== updatedActivity.id)
+        }));
+    };
+
+    const completeTask = async (activity: CrmActivity): Promise<void> => {
+        try {
+            const completed = await crmRepository.completeActivity({ activityId: activity.id, actor: getCrmActor(user) });
+            updateTask(completed);
+            notifySuccess('Uppgiften är klar.');
+        } catch (completeError) {
+            console.error('Failed to complete CRM activity:', completeError);
+            notifyError('Kunde inte markera uppgiften som klar. Försök igen.');
+        }
+    };
+
+    const taskGroups = [
+        { title: 'Försenat', tasks: summary.overdueTasks, emptyMessage: 'Inga försenade uppgifter.', overdue: true },
+        { title: 'I dag', tasks: summary.todayTasks, emptyMessage: 'Inga uppgifter i dag.' },
+        { title: 'Kommande', tasks: summary.upcomingTasks, emptyMessage: 'Inga kommande uppgifter.' }
+    ];
+
+    return (
+        <CrmShell title="Att göra">
+            {loading ? <LoadingState label="Laddar uppföljningar..." /> : null}
             {!loading && error ? <ErrorState message={error} onRetry={reload} /> : null}
             {!loading && !error ? (
-                <>
-                    <section className="grid gap-3 rounded-2xl border border-panel-border bg-panel-bg p-4 shadow-sm sm:grid-cols-2 sm:p-6 xl:grid-cols-4">
-                        <CrmMetric
-                            label="Öppen pipeline"
-                            value={formatCurrencySek(summary.openPipelineValue)}
-                            supportingText={`${data.deals.filter(isOpenDeal).length} aktiva affärer`}
-                        />
-                        <CrmMetric
-                            label="Försenade uppgifter"
-                            value={summary.overdueTasks.length}
-                            supportingText="Behöver hanteras nu"
-                            tone={summary.overdueTasks.length > 0 ? 'danger' : 'success'}
-                        />
-                        <CrmMetric
-                            label="Saknar nästa steg"
-                            value={summary.dealsWithoutFollowUp.length}
-                            supportingText="Öppna affärer utan uppgift"
-                            tone={summary.dealsWithoutFollowUp.length > 0 ? 'warning' : 'success'}
-                        />
-                        <CrmMetric
-                            label="Utfall"
-                            value={`${summary.wonCount} / ${summary.lostCount}`}
-                            supportingText="Vunna / förlorade affärer"
-                        />
-                    </section>
-
-                    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)]">
-                        <CrmPanel
-                            title="Prioriterade uppföljningar"
-                            description="Försenade uppgifter visas först, följt av dagens aktiviteter."
-                            actions={<Link to={CRM_PATHS.activities} className={secondaryButtonClass}>Visa alla</Link>}
-                        >
-                            {summary.overdueTasks.length === 0 && summary.todayTasks.length === 0 ? (
-                                <EmptyState
-                                    title="Inga uppföljningar kräver åtgärd"
-                                    description="Det finns inga försenade uppgifter eller uppgifter för idag."
-                                />
-                            ) : (
-                                <ActivityTimeline
-                                    activities={[...summary.overdueTasks, ...summary.todayTasks]
-                                        .filter((activity, index, all) => all.findIndex((item) => item.id === activity.id) === index)
-                                        .slice(0, 8)}
-                                     onComplete={(activity) => void handleComplete(activity)}
-                                     completingId={completingId}
-                                     onRescheduled={(updatedActivity) => {
-                                         updateData((current) => ({
-                                             ...current,
-                                             activities: current.activities.map((activity) => (
-                                                 activity.id === updatedActivity.id ? updatedActivity : activity
-                                             ))
-                                         }));
-                                     }}
-                                 />
-                            )}
-                        </CrmPanel>
-
-                        <CrmPanel
-                            title="Affärer utan nästa aktivitet"
-                            description="Öppna affärer som saknar planerad uppföljning."
-                        >
-                            {summary.dealsWithoutFollowUp.length === 0 ? (
-                                <EmptyState
-                                    title="Alla affärer har ett nästa steg"
-                                    description="Bra jobbat – varje öppen affär har en planerad uppföljning."
-                                />
-                            ) : (
+                <div className="grid items-start gap-6 lg:grid-cols-2">
+                    {taskGroups.map(({ title, tasks, emptyMessage, overdue }) => (
+                        <CrmPanel key={title} title={title}>
+                            {tasks.length ? (
                                 <ul className="divide-y divide-panel-border">
-                                    {summary.dealsWithoutFollowUp.slice(0, 8).map((deal) => (
-                                        <li key={deal.id} className="py-3 first:pt-0 last:pb-0">
-                                            <Link
-                                                to={CRM_PATHS.deal(deal.id)}
-                                                className="group flex items-start justify-between gap-3 rounded-md py-1"
-                                            >
-                                                <div className="min-w-0">
-                                                    <p className="truncate text-sm font-semibold text-text-primary group-hover:text-primary">
-                                                        {deal.title}
-                                                    </p>
-                                                    <p className="mt-1 truncate text-xs text-text-secondary">
-                                                        {companyById.get(deal.companyId || '')?.name || 'Ingen kund vald'}
-                                                    </p>
-                                                </div>
-                                                <div className="shrink-0 text-right">
-                                                    <StageBadge stage={deal.stage} />
-                                                    <p className="mt-1 text-xs font-semibold text-text-secondary">
-                                                        {formatCurrencySek(deal.valueSek)}
-                                                    </p>
-                                                </div>
-                                            </Link>
-                                        </li>
-                                    ))}
+                                    {tasks.map((activity) => {
+                                        const deal = dealById.get(activity.dealId || '');
+                                        const customer = getCustomerLink(activity.companyId, activity.contactId)
+                                            || getCustomerLink(deal?.companyId, deal?.primaryContactId);
+                                        return (
+                                            <FollowUpRow
+                                                key={activity.id}
+                                                activity={activity}
+                                                customer={customer}
+                                                deal={deal}
+                                                overdue={Boolean(overdue)}
+                                                onComplete={completeTask}
+                                                onRescheduled={updateTask}
+                                            />
+                                        );
+                                    })}
                                 </ul>
-                            )}
+                            ) : <p className="m-0 text-sm text-text-secondary">{emptyMessage}</p>}
                         </CrmPanel>
-                    </div>
+                    ))}
 
-                    <CrmPanel title="Senaste vunna och förlorade affärer">
-                        {recentOutcomes.length === 0 ? (
-                            <EmptyState
-                                title="Inga avslut registrerade"
-                                description="Vunna och förlorade affärer visas här när pipelinen börjar användas."
-                            />
-                        ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full min-w-[720px] border-collapse text-left text-sm">
-                                    <thead>
-                                        <tr className="border-b border-panel-border text-xs uppercase tracking-[0.06em] text-text-secondary">
-                                            <th className="px-3 py-3 font-bold">Affär</th>
-                                            <th className="px-3 py-3 font-bold">Kund</th>
-                                            <th className="px-3 py-3 font-bold">Utfall</th>
-                                            <th className="px-3 py-3 text-right font-bold">Värde</th>
-                                            <th className="px-3 py-3 text-right font-bold">Uppdaterad</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {recentOutcomes.map((deal) => (
-                                            <tr key={deal.id} className="border-b border-panel-border/70 last:border-b-0 hover:bg-white/5">
-                                                <td className="px-3 py-3">
-                                                    <Link to={CRM_PATHS.deal(deal.id)} className="font-semibold text-text-primary hover:text-primary">
-                                                        {deal.title}
-                                                    </Link>
-                                                </td>
-                                                <td className="px-3 py-3 text-text-secondary">
-                                                    {companyById.get(deal.companyId || '')?.name || '–'}
-                                                </td>
-                                                <td className="px-3 py-3"><StageBadge stage={deal.stage} /></td>
-                                                <td className="px-3 py-3 text-right font-semibold text-text-primary">
-                                                    {formatCurrencySek(deal.valueSek)}
-                                                </td>
-                                                <td className="px-3 py-3 text-right text-text-secondary">
-                                                    {formatCrmDate(deal.updatedAtMs)}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
+                    <CrmPanel title="Affärer utan nästa steg">
+                        {summary.dealsWithoutFollowUp.length ? (
+                            <ul className="divide-y divide-panel-border">
+                                {summary.dealsWithoutFollowUp.map((deal) => {
+                                    const customer = getCustomerLink(deal.companyId, deal.primaryContactId);
+                                    return (
+                                        <li key={deal.id} className="flex items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
+                                            <div className="min-w-0 space-y-1 text-sm">
+                                                <Link to={CRM_PATHS.deal(deal.id)} className={recordLinkClass + ' font-semibold'}>
+                                                    {deal.title}
+                                                </Link>
+                                                {customer ? (
+                                                    <p><Link to={customer.to} className={recordLinkClass}>{customer.label}</Link></p>
+                                                ) : null}
+                                            </div>
+                                            <span className="shrink-0"><StageBadge stage={deal.stage} /></span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        ) : <p className="m-0 text-sm text-text-secondary">Alla öppna affärer har en planerad uppföljning.</p>}
                     </CrmPanel>
-                </>
+                </div>
             ) : null}
         </CrmShell>
     );

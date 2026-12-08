@@ -11,6 +11,7 @@ import { ContractingWorkSummaryTable } from '../components/features/ContractingW
 import { TermsAndPaymentPanel } from '../components/features/TermsAndPaymentPanel';
 import { MarginSummaryPanel } from '../components/features/MarginSummaryPanel';
 import { ExportLanguageSelector } from '../components/features/ExportLanguageSelector';
+import { QuoteCrmLinkActions } from '../components/features/QuoteCrmLink';
 import { Button } from '../components/ui/Button';
 import { PageHeader } from '../components/ui/PageHeader';
 import { downloadBlob, saveBlobWithPicker } from '../utils/fileUtils';
@@ -157,6 +158,7 @@ export function SummaryExport({
     const [previewError, setPreviewError] = useState('');
     const [isPreviewUpdating, setIsPreviewUpdating] = useState(true);
     const [savingAction, setSavingAction] = useState<SaveAction | null>(null);
+    const [repairingCrm, setRepairingCrm] = useState(false);
     const saveInFlight = useRef(false);
     const isSavingQuote = savingAction !== null;
     const [orderRequest, setOrderRequest] = useState<OrderRequestRecord | null>(null);
@@ -474,7 +476,7 @@ export function SummaryExport({
     };
 
     const handleSaveQuote = async (action: SaveAction): Promise<void> => {
-        if (saveInFlight.current) return;
+        if (saveInFlight.current || repairingCrm) return;
 
         // Capture the editable source of this request before awaiting persistence.
         // Later edits must remain dirty, including edits made on another route.
@@ -662,7 +664,7 @@ export function SummaryExport({
                                                 )}
                                                 <Button
                                                     onClick={() => void handleSaveQuote('quote')}
-                                                    disabled={isSavingQuote}
+                                                    disabled={isSavingQuote || repairingCrm}
                                                     variant={hasUnsavedChanges ? 'warning' : hasQuoteNumber ? 'secondary' : 'primary'}
                                                 >
                                                     {savingAction === 'quote' ? 'Sparar...' : saveLabel}
@@ -670,7 +672,7 @@ export function SummaryExport({
                                                 {state.activeQuoteId && (
                                                     <Button
                                                         onClick={() => void handleSaveQuote('copy')}
-                                                        disabled={isSavingQuote || isSubmittingOrderRequest}
+                                                        disabled={isSavingQuote || repairingCrm || isSubmittingOrderRequest}
                                                         className="!bg-neutral-700 !text-white hover:!bg-neutral-600"
                                                     >
                                                         {savingAction === 'copy' ? 'Duplicerar...' : 'Duplicera offert'}
@@ -687,6 +689,7 @@ export function SummaryExport({
                                                     </Button>
                                                 )}
                                             </div>
+                                            <QuoteCrmLinkActions saving={isSavingQuote} onRepairingChange={setRepairingCrm} />
                                         </div>
                                     </div>
                                 </div>

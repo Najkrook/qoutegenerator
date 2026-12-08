@@ -10,6 +10,7 @@ import {
     type QuoteRouteStepId
 } from '../../navigation/routes';
 import type { QuoteState } from '../../types/contracts';
+import { QuoteCrmLinkIndicator } from '../features/QuoteCrmLink';
 import { Button } from '../ui/Button';
 import { StatusChip } from '../ui/StatusChip';
 
@@ -38,7 +39,6 @@ export function QuoteContextBar({
         || 'Nytt offertutkast';
     const reference = String(state.customerInfo?.reference || '').trim()
         || String(state.customerInfo?.customerReference || '').trim();
-    const crmDealId = readQuoteRouteContext(location.search).crmDealId;
 
     return (
         <section aria-label="Pågående offert" className="border-b border-border bg-surface px-4 py-4 md:px-5">
@@ -64,7 +64,7 @@ export function QuoteContextBar({
                                 ? `Sparad version ${Math.max(1, Number(state.activeQuoteVersion) || 1)}`
                                 : 'Lokalt utkast'}
                         </StatusChip>
-                        {crmDealId && <StatusChip>Kopplad till CRM</StatusChip>}
+                        <QuoteCrmLinkIndicator />
                     </div>
                 </div>
                 <Button

@@ -2,12 +2,19 @@
 
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { Header } from '../src/components/layout/Header';
+import { AppShell } from '../src/components/layout/AppShell';
 import { AuthContext } from '../src/store/AuthContext';
 import { QuoteContext } from '../src/store/QuoteContext';
 import { createInitialQuoteState } from '../src/store/quoteStateSchema';
+
+const subscribeQuoteCrmLink = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/quoteRepositoryClient', async (importOriginal) => ({
+    ...await importOriginal(),
+    subscribeQuoteCrmLink
+}));
 
 function LocationProbe() {
     const location = useLocation();
@@ -38,22 +45,31 @@ function renderHeader({
     state = createInitialQuoteState(),
     dispatch = vi.fn()
 } = {}) {
-    const result = render(
+    const renderShell = (quoteState, detachedFromSourceQuote = false) => (
         <MemoryRouter initialEntries={[route]}>
             <AuthContext.Provider value={auth}>
-                <QuoteContext.Provider value={{ state, dispatch }}>
-                    <Header />
-                    <LocationProbe />
+                <QuoteContext.Provider value={{ state: quoteState, dispatch, detachedFromSourceQuote }}>
+                    <AppShell ownerUid={auth.user?.uid}>
+                        <LocationProbe />
+                    </AppShell>
                 </QuoteContext.Provider>
             </AuthContext.Provider>
         </MemoryRouter>
     );
+    const result = render(renderShell(state));
 
-    return { ...result, dispatch };
+    return {
+        ...result,
+        dispatch,
+        rerenderQuote: (quoteState, detachedFromSourceQuote = false) => {
+            result.rerender(renderShell(quoteState, detachedFromSourceQuote));
+        }
+    };
 }
 
 describe('AppShell navigation', () => {
     beforeEach(() => {
+        subscribeQuoteCrmLink.mockReset().mockReturnValue(() => {});
         Object.defineProperty(window, 'requestAnimationFrame', {
             configurable: true,
             value: (callback) => {
@@ -262,6 +278,87 @@ describe('AppShell navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Ny offert' }));
         expect(screen.getByTestId('location').textContent).toBe('/quote/new/product-lines');
         expect(second.dispatch).toHaveBeenCalledWith({ type: 'RESET_QUOTE_DRAFT' });
+    });
+
+    it('shows that the CRM link will be created on save for a draft started from a deal', () => {
+        renderHeader({
+            auth: createAuth({ accessLevel: 'full', canViewEverything: true }),
+            route: '/quote/new/product-lines?crmDealId=deal-1'
+        });
+
+        expect(screen.getByText('Kopplas till CRM när du sparar')).toBeTruthy();
+        expect(screen.queryByText('Kopplad till CRM')).toBeNull();
+        expect(subscribeQuoteCrmLink).not.toHaveBeenCalled();
+    });
+
+    it('waits for the draft replacement decision before showing the new deal context', () => {
+        renderHeader({
+            auth: createAuth({ accessLevel: 'full', canViewEverything: true }),
+            route: '/quote/new/product-lines?crmDealId=next-deal&start=1',
+            state: { ...createInitialQuoteState(), activeQuoteId: 'original-quote', activeQuoteVersion: 1 }
+        });
+
+        expect(screen.queryByText(/Kopplas till CRM|Kopplad till CRM|CRM-länk/)).toBeNull();
+        expect(subscribeQuoteCrmLink).not.toHaveBeenCalled();
+    });
+
+    it('updates the live CRM status from saved quote metadata for the correct owner', async () => {
+        renderHeader({
+            auth: createAuth({ accessLevel: 'full', canViewEverything: true }),
+            route: '/quote/new/summary?quoteOwnerUid=owner-1',
+            state: { ...createInitialQuoteState(), activeQuoteId: 'quote-1', activeQuoteVersion: 1 }
+        });
+        await waitFor(() => expect(subscribeQuoteCrmLink).toHaveBeenCalled());
+        const [reference, receiveMetadata] = subscribeQuoteCrmLink.mock.calls[0];
+        expect(reference).toEqual({ ownerUid: 'owner-1', quoteId: 'quote-1' });
+
+        act(() => receiveMetadata({
+            crmDealId: null,
+            crmSynchronizationIssue: { code: 'pending', dealId: 'deal-1' }
+        }));
+        expect(screen.getByText('CRM-länk väntar på synkronisering')).toBeTruthy();
+
+        act(() => receiveMetadata({
+            crmDealId: 'deal-1',
+            crmSynchronizationIssue: { code: 'timeout', dealId: 'deal-1' }
+        }));
+        expect(screen.getByText('CRM-länken behöver repareras')).toBeTruthy();
+        expect(screen.queryByText('Kopplad till CRM')).toBeNull();
+
+        act(() => receiveMetadata({ crmDealId: 'deal-1', crmSynchronizationIssue: null }));
+        expect(screen.getByText('Kopplad till CRM')).toBeTruthy();
+        expect(screen.queryByText('CRM-länken behöver repareras')).toBeNull();
+    });
+
+    it.each(['quote-only', 'retailer'])('hides CRM quote status for %s users', (accessLevel) => {
+        renderHeader({
+            auth: createAuth({ accessLevel, isRetailer: accessLevel === 'retailer' }),
+            route: '/quote/new/summary?crmDealId=deal-1',
+            state: { ...createInitialQuoteState(), activeQuoteId: 'quote-1', activeQuoteVersion: 1 }
+        });
+
+        expect(screen.queryByText(/Kopplas till CRM|Kopplad till CRM|CRM-länk/)).toBeNull();
+        expect(subscribeQuoteCrmLink).not.toHaveBeenCalled();
+    });
+
+    it('drops the source quote CRM status when the workspace detaches to a saved copy', async () => {
+        const unsubscribe = vi.fn();
+        subscribeQuoteCrmLink.mockReturnValue(unsubscribe);
+        const state = { ...createInitialQuoteState(), activeQuoteId: 'quote-1', activeQuoteVersion: 1 };
+        const { rerenderQuote } = renderHeader({
+            auth: createAuth({ accessLevel: 'full', canViewEverything: true }),
+            route: '/quote/new/summary?crmDealId=deal-1',
+            state
+        });
+        await waitFor(() => expect(subscribeQuoteCrmLink).toHaveBeenCalled());
+        const [, receiveMetadata] = subscribeQuoteCrmLink.mock.calls[0];
+        act(() => receiveMetadata({ crmDealId: 'deal-1', crmSynchronizationIssue: null }));
+        expect(screen.getByText('Kopplad till CRM')).toBeTruthy();
+
+        rerenderQuote({ ...state, activeQuoteId: 'copy-1' }, true);
+        expect(unsubscribe).toHaveBeenCalledOnce();
+        act(() => receiveMetadata({ crmDealId: 'deal-1', crmSynchronizationIssue: null }));
+        expect(screen.queryByText(/Kopplas till CRM|Kopplad till CRM|CRM-länk/)).toBeNull();
     });
 
     it('marks CRM subroutes active and does not mark Lager active on Lagerloggar', () => {

@@ -42,7 +42,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
 };
 
 const NAV_ITEMS = [
-    { to: CRM_PATHS.dashboard, label: 'Översikt', end: true },
+    { to: CRM_PATHS.dashboard, label: 'Att göra', end: true },
     { to: CRM_PATHS.pipeline, label: 'Pipeline' },
     { to: CRM_PATHS.customers, label: 'Kunder' },
     { to: CRM_PATHS.activities, label: 'Aktiviteter' }
@@ -360,12 +360,14 @@ export function CrmModal({
     open,
     title,
     description,
+    dismissible,
     onClose,
     children
 }: {
     open: boolean;
     title: string;
     description?: string;
+    dismissible?: boolean;
     onClose: () => void;
     children: ReactNode;
 }) {
@@ -375,6 +377,7 @@ export function CrmModal({
             onClose={onClose}
             title={title}
             description={description}
+            dismissible={dismissible}
         >
             {children}
         </Modal>
@@ -468,7 +471,7 @@ export function FormField({
     );
 }
 
-function toLocalDateTimeValue(milliseconds: number): string {
+export function toLocalDateTimeValue(milliseconds: number): string {
     const date = new Date(milliseconds);
     const pad = (value: number): string => String(value).padStart(2, '0');
     return [
@@ -503,9 +506,13 @@ export function getQuickRescheduleAt(
 
 export function TaskRescheduleControl({
     activity,
+    disabled = false,
+    onMovingChange,
     onRescheduled
 }: {
     activity: CrmActivity;
+    disabled?: boolean;
+    onMovingChange?: (moving: boolean) => void;
     onRescheduled?: (activity: CrmActivity) => void;
 }) {
     const { user } = useAuth();
@@ -514,15 +521,17 @@ export function TaskRescheduleControl({
     const [customOpen, setCustomOpen] = useState(false);
     const [customValue, setCustomValue] = useState('');
     const [customError, setCustomError] = useState('');
+    const unavailable = disabled || moving;
 
     const closeMenu = (): void => {
         detailsRef.current?.removeAttribute('open');
     };
 
     const moveTask = async (dueAtMs: number): Promise<void> => {
-        if (moving) return;
+        if (unavailable) return;
         closeMenu();
         setMoving(true);
+        onMovingChange?.(true);
         setCustomError('');
         try {
             const updated = await crmRepository.rescheduleActivity({
@@ -538,6 +547,7 @@ export function TaskRescheduleControl({
             notifyError('Kunde inte flytta uppgiften. Försök igen.');
         } finally {
             setMoving(false);
+            onMovingChange?.(false);
         }
     };
 
@@ -566,9 +576,9 @@ export function TaskRescheduleControl({
                 <summary
                     className={`${secondaryButtonClass} min-h-9 cursor-pointer list-none px-3 py-1.5 text-xs [&::-webkit-details-marker]:hidden`}
                     aria-label={`Flytta ${activity.subject || 'uppgift'}`}
-                    aria-disabled={moving}
+                    aria-disabled={unavailable}
                     onClick={(event) => {
-                        if (moving) event.preventDefault();
+                        if (unavailable) event.preventDefault();
                     }}
                 >
                     {moving ? 'Flyttar...' : 'Flytta'}
@@ -577,6 +587,7 @@ export function TaskRescheduleControl({
                     <button
                         type="button"
                         className="w-full rounded-md px-3 py-2 text-left text-xs font-semibold text-text-primary hover:bg-white/5"
+                        disabled={unavailable}
                         onClick={() => void moveTask(getQuickRescheduleAt(activity, 1))}
                     >
                         Imorgon
@@ -584,6 +595,7 @@ export function TaskRescheduleControl({
                     <button
                         type="button"
                         className="w-full rounded-md px-3 py-2 text-left text-xs font-semibold text-text-primary hover:bg-white/5"
+                        disabled={unavailable}
                         onClick={() => void moveTask(getQuickRescheduleAt(activity, 7))}
                     >
                         Nästa vecka
@@ -591,6 +603,7 @@ export function TaskRescheduleControl({
                     <button
                         type="button"
                         className="w-full rounded-md px-3 py-2 text-left text-xs font-semibold text-text-primary hover:bg-white/5"
+                        disabled={unavailable}
                         onClick={openCustom}
                     >
                         Välj datum
@@ -628,7 +641,7 @@ export function TaskRescheduleControl({
                         <button type="button" className={secondaryButtonClass} onClick={() => setCustomOpen(false)} disabled={moving}>
                             Avbryt
                         </button>
-                        <button type="submit" className={primaryButtonClass} disabled={moving || !customValue}>
+                        <button type="submit" className={primaryButtonClass} disabled={unavailable || !customValue}>
                             {moving ? 'Flyttar...' : 'Flytta uppgift'}
                         </button>
                     </div>

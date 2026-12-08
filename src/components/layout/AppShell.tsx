@@ -1,5 +1,6 @@
 import React from 'react';
 import { APP_PATHS, APP_ROUTE_IDS } from '../../navigation/routes';
+import { QuoteCrmLinkProvider } from '../../store/QuoteCrmLinkContext';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Header } from './Header';
 
@@ -35,18 +36,20 @@ export function AppShell({
                         ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
                         : 'flex min-h-[calc(100dvh-1.5rem)] flex-col md:min-h-[calc(100dvh-3rem)]'}
                 >
-                    {!isFocus && <Header />}
-                    <main
-                        id="main-content"
-                        className={`flex min-h-0 flex-1 flex-col${isFocus ? ' overflow-hidden' : ''}`}
-                    >
-                        <ErrorBoundary
-                            ownerUid={ownerUid}
-                            resetHref={APP_PATHS[APP_ROUTE_IDS.dashboard]}
+                    <QuoteCrmLinkProvider>
+                        {!isFocus && <Header />}
+                        <main
+                            id="main-content"
+                            className={`flex min-h-0 flex-1 flex-col${isFocus ? ' overflow-hidden' : ''}`}
                         >
-                            {children}
-                        </ErrorBoundary>
-                    </main>
+                            <ErrorBoundary
+                                ownerUid={ownerUid}
+                                resetHref={APP_PATHS[APP_ROUTE_IDS.dashboard]}
+                            >
+                                {children}
+                            </ErrorBoundary>
+                        </main>
+                    </QuoteCrmLinkProvider>
                 </div>
             </div>
         </div>

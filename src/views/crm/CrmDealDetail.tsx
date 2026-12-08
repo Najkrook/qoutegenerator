@@ -1,11 +1,11 @@
 import React, { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { confirmAction } from '../../services/notificationService';
+import { confirmAction, notifySuccess } from '../../services/notificationService';
 import { changeCrmDealStageWithQuote } from '../../services/crmQuoteWorkflow';
-import { crmRepository } from '../../services/crmRepository';
+import { crmRepository, deriveDealActivityDates } from '../../services/crmRepository';
 import { useAuth } from '../../store/AuthContext';
 import type { CrmActivity, CrmCompany, CrmContact, CrmDeal, CrmDealStage, CrmMember } from '../../types/crm';
-import { ActivityFormModal, DealFormModal } from './crmForms';
+import { ActivityFormModal, DealFormModal, type ActivityFormValues } from './crmForms';
 import { getCrmActor, useCrmLoader } from './crmHooks';
 import {
     CRM_DEAL_STAGES,
@@ -19,7 +19,6 @@ import {
     ErrorState,
     FormField,
     LoadingState,
-    StageBadge,
     TagChips,
     dangerButtonClass,
     formatCrmDate,
@@ -47,10 +46,14 @@ function buildQuoteHistoryUrl(deal: CrmDeal): string {
 
 export function CrmDealDetailPage() {
     const { dealId = '' } = useParams<{ dealId: string }>();
+    return <CrmDealDetailView key={dealId} dealId={dealId} />;
+}
+
+function CrmDealDetailView({ dealId }: { dealId: string }) {
     const { user } = useAuth();
     const navigate = useNavigate();
     const [editOpen, setEditOpen] = useState(false);
-    const [activityOpen, setActivityOpen] = useState(false);
+    const [activityMode, setActivityMode] = useState<'log' | 'follow-up' | null>(null);
     const [lostReasonOpen, setLostReasonOpen] = useState(false);
     const [lostReason, setLostReason] = useState('');
     const [saving, setSaving] = useState(false);
@@ -59,20 +62,29 @@ export function CrmDealDetailPage() {
     const [mutationError, setMutationError] = useState('');
 
     const load = useCallback(async (): Promise<DealDetailData> => {
-        const [companiesPage, contactsPage, dealsPage, activitiesPage, membersPage] = await Promise.all([
+        const [deal, companiesPage, contactsPage, dealsPage, activities, membersPage] = await Promise.all([
+            crmRepository.getDeal(dealId),
             crmRepository.listCompanies({ pageSize: 500 }),
             crmRepository.listContacts({ pageSize: 500 }),
             crmRepository.listDeals({ includeArchived: true, pageSize: 500 }),
-            crmRepository.listActivities({ dealId, pageSize: 500 }),
+            crmRepository.listDealActivities(dealId),
             crmRepository.listMembers({ pageSize: 200 })
+        ]);
+        const [relatedCompany, relatedContact] = await Promise.all([
+            deal?.companyId && !companiesPage.items.some((company) => company.id === deal.companyId)
+                ? crmRepository.getCompany(deal.companyId)
+                : null,
+            deal?.primaryContactId && !contactsPage.items.some((contact) => contact.id === deal.primaryContactId)
+                ? crmRepository.getContact(deal.primaryContactId)
+                : null
         ]);
 
         return {
-            deal: dealsPage.items.find((deal) => deal.id === dealId) || null,
-            companies: companiesPage.items,
-            contacts: contactsPage.items,
-            deals: dealsPage.items,
-            activities: activitiesPage.items,
+            deal,
+            companies: relatedCompany ? [...companiesPage.items, relatedCompany] : companiesPage.items,
+            contacts: relatedContact ? [...contactsPage.items, relatedContact] : contactsPage.items,
+            deals: deal && !dealsPage.items.some((item) => item.id === dealId) ? [deal, ...dealsPage.items] : dealsPage.items,
+            activities,
             members: membersPage.items
         };
     }, [dealId]);
@@ -100,6 +112,44 @@ export function CrmDealDetailPage() {
             )),
         [data.activities]
     );
+    const { lastActivityAtMs, nextActivityAtMs } = useMemo(
+        () => deriveDealActivityDates(data.activities),
+        [data.activities]
+    );
+
+    const updateTimeline = (updatedActivity: CrmActivity): void => {
+        if (updatedActivity.dealId !== dealId) return;
+        updateData((current) => ({
+            ...current,
+            activities: current.activities.some((activity) => activity.id === updatedActivity.id)
+                ? current.activities.map((activity) => activity.id === updatedActivity.id ? updatedActivity : activity)
+                : [updatedActivity, ...current.activities]
+        }));
+    };
+
+    const openActivity = (mode: 'log' | 'follow-up'): void => {
+        setMutationError('');
+        setActivityMode(mode);
+    };
+
+    const handleCreateActivity = async (input: ActivityFormValues): Promise<void> => {
+        if (saving) return;
+        setSaving(true);
+        setMutationError('');
+        try {
+            const activity = await crmRepository.createActivity({ actor: getCrmActor(user), ...input });
+            updateTimeline(activity);
+            setActivityMode(null);
+            if (activityMode === 'follow-up') notifySuccess('Uppföljningen är planerad.');
+        } catch (activityError) {
+            console.error('Failed to create CRM activity:', activityError);
+            setMutationError(activityMode === 'follow-up'
+                ? 'Kunde inte spara uppföljningen. Försök igen.'
+                : 'Kunde inte registrera aktiviteten.');
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const runMutation = async (
         action: () => Promise<unknown>,
@@ -121,8 +171,9 @@ export function CrmDealDetailPage() {
     };
 
     const handleStageChange = async (stage: CrmDealStage, reason?: string): Promise<void> => {
-        if (!data.deal || stage === data.deal.stage) return;
+        if (!data.deal || changingStage || stage === data.deal.stage) return;
         if (stage === 'lost' && !reason) {
+            setMutationError('');
             setLostReason(data.deal.lostReason || '');
             setLostReasonOpen(true);
             return;
@@ -131,15 +182,16 @@ export function CrmDealDetailPage() {
         setChangingStage(true);
         setMutationError('');
         try {
-            await changeCrmDealStageWithQuote({
+            const updatedDeal = await changeCrmDealStageWithQuote({
                 dealId: data.deal.id,
                 stage,
                 lostReason: stage === 'lost' ? reason?.trim() : undefined,
                 actor: getCrmActor(user)
             });
+            updateData((current) => ({ ...current, deal: updatedDeal }));
             setLostReasonOpen(false);
             setLostReason('');
-            reload();
+            notifySuccess(`Affärens fas ändrades till ${CRM_STAGE_LABELS[updatedDeal.stage]}.`);
         } catch (stageError) {
             console.error('Failed to change CRM deal stage:', stageError);
             setMutationError('Kunde inte ändra affärens fas.');
@@ -178,11 +230,11 @@ export function CrmDealDetailPage() {
         setCompletingId(activity.id);
         setMutationError('');
         try {
-            await crmRepository.completeActivity({
+            const completed = await crmRepository.completeActivity({
                 activityId: activity.id,
                 actor: getCrmActor(user)
             });
-            reload();
+            updateTimeline(completed);
         } catch (completeError) {
             console.error('Failed to complete CRM activity:', completeError);
             setMutationError('Kunde inte markera uppgiften som klar.');
@@ -197,9 +249,15 @@ export function CrmDealDetailPage() {
         <CrmShell
             title={deal?.title || 'Affär'}
             description={company ? `Affär för ${company.name}` : 'Affärsdetaljer och aktivitet.'}
-            actions={deal && !deal.archived ? (
+            actions={!loading && !error && deal && !deal.archived ? (
                 <>
-                    <button type="button" className={secondaryButtonClass} onClick={() => setEditOpen(true)}>Redigera</button>
+                    <button type="button" className={primaryButtonClass} onClick={() => openActivity('follow-up')}>
+                        Planera uppföljning
+                    </button>
+                    <button type="button" className={secondaryButtonClass} onClick={() => {
+                        setMutationError('');
+                        setEditOpen(true);
+                    }}>Redigera</button>
                     <button type="button" className={dangerButtonClass} onClick={() => void handleArchive()}>Arkivera</button>
                 </>
             ) : undefined}
@@ -209,7 +267,7 @@ export function CrmDealDetailPage() {
             {!loading && !error && !deal ? <ErrorState message="Affären kunde inte hittas." /> : null}
             {!loading && !error && deal ? (
                 <>
-                    {mutationError ? (
+                    {mutationError && !editOpen && !activityMode && !lostReasonOpen ? (
                         <div role="alert" className="rounded-xl border border-danger/30 bg-danger/10 p-4 text-sm text-text-primary">
                             {mutationError}
                         </div>
@@ -226,8 +284,8 @@ export function CrmDealDetailPage() {
                         <CrmMetric label="Förväntat avslut" value={formatCrmDate(deal.expectedCloseAtMs)} />
                         <CrmMetric
                             label="Nästa aktivitet"
-                            value={deal.nextActivityAtMs ? formatCrmDate(deal.nextActivityAtMs) : 'Saknas'}
-                            tone={!deal.nextActivityAtMs && (deal.stage === 'lead' || deal.stage === 'quote') ? 'warning' : 'default'}
+                            value={nextActivityAtMs ? formatCrmDate(nextActivityAtMs, true) : 'Saknas'}
+                            tone={!nextActivityAtMs && (deal.stage === 'lead' || deal.stage === 'quote') ? 'warning' : 'default'}
                         />
                     </section>
 
@@ -244,7 +302,7 @@ export function CrmDealDetailPage() {
                                     disabled={changingStage || deal.archived}
                                     onChange={(event) => void handleStageChange(event.target.value as CrmDealStage)}
                                 >
-                                    {CRM_DEAL_STAGES.filter((stage) => stage !== 'quote' || Boolean(deal.quoteId)).map((stage) => (
+                                    {CRM_DEAL_STAGES.filter((stage) => stage !== 'quote' || deal.quoteId || stage === deal.stage).map((stage) => (
                                         <option key={stage} value={stage}>{CRM_STAGE_LABELS[stage]}</option>
                                     ))}
                                 </select>
@@ -272,7 +330,7 @@ export function CrmDealDetailPage() {
                                 </div>
                                  <div>
                                      <dt className="text-xs font-bold uppercase tracking-[0.06em] text-text-secondary">Senaste aktivitet</dt>
-                                     <dd className="mt-1 text-text-primary">{formatCrmDate(deal.lastActivityAtMs, true)}</dd>
+                                     <dd className="mt-1 text-text-primary">{formatCrmDate(lastActivityAtMs, true)}</dd>
                                  </div>
                                  {(deal.tags || []).length > 0 ? (
                                      <div>
@@ -310,14 +368,14 @@ export function CrmDealDetailPage() {
                                 <div className="rounded-xl border border-dashed border-panel-border bg-black/5 p-6">
                                     <h4 className="text-base font-semibold text-text-primary">Ingen offert är länkad</h4>
                                     <p className="mt-2 max-w-xl text-sm leading-relaxed text-text-secondary">
-                                        Starta en offert från affären. När den sparas kopplas offertlinjen tillbaka hit och affärsvärdet uppdateras.
+                                        När offerten sparas kopplas den till affären och affärsvärdet uppdateras.
                                     </p>
                                     {!deal.archived ? (
                                         <Link
                                             to={`/quote/new/product-lines?crmDealId=${encodeURIComponent(deal.id)}&start=1`}
                                             className={`${primaryButtonClass} mt-5`}
                                         >
-                                            Skapa eller länka offert
+                                            Skapa offert
                                         </Link>
                                     ) : null}
                                 </div>
@@ -333,7 +391,7 @@ export function CrmDealDetailPage() {
                         title="Tidslinje"
                         description="Aktivitet och nästa steg för affären."
                         actions={!deal.archived ? (
-                            <button type="button" className={primaryButtonClass} onClick={() => setActivityOpen(true)}>
+                            <button type="button" className={secondaryButtonClass} onClick={() => openActivity('log')}>
                                 Registrera aktivitet
                             </button>
                         ) : undefined}
@@ -342,14 +400,7 @@ export function CrmDealDetailPage() {
                             activities={activities}
                             onComplete={(activity) => void handleComplete(activity)}
                             completingId={completingId}
-                            onRescheduled={(updatedActivity) => {
-                                updateData((current) => ({
-                                    ...current,
-                                    activities: current.activities.map((activity) => (
-                                        activity.id === updatedActivity.id ? updatedActivity : activity
-                                    ))
-                                }));
-                            }}
+                            onRescheduled={updateTimeline}
                         />
                     </CrmPanel>
                 </>
@@ -375,7 +426,8 @@ export function CrmDealDetailPage() {
                 )}
             />
             <ActivityFormModal
-                open={activityOpen}
+                open={activityMode !== null}
+                planningFollowUp={activityMode === 'follow-up'}
                 companies={data.companies}
                 contacts={data.contacts}
                 deals={data.deals}
@@ -384,23 +436,21 @@ export function CrmDealDetailPage() {
                 defaultDealId={dealId}
                 saving={saving}
                 error={mutationError}
-                onClose={() => setActivityOpen(false)}
-                onSubmit={(input) => runMutation(
-                    () => crmRepository.createActivity({ actor: getCrmActor(user), ...input }),
-                    'Kunde inte registrera aktiviteten.',
-                    () => setActivityOpen(false)
-                )}
+                onClose={() => setActivityMode(null)}
+                onSubmit={handleCreateActivity}
             />
             <CrmModal
                 open={lostReasonOpen}
                 title="Markera affären som förlorad"
                 description="Ange orsaken så att utfallet kan följas upp."
+                dismissible={!changingStage}
                 onClose={() => {
                     if (!changingStage) setLostReasonOpen(false);
                 }}
             >
                 <form onSubmit={(event) => void handleLostSubmit(event)}>
                     <div className="px-5 py-5 sm:px-6">
+                        {mutationError ? <p role="alert" className="mb-3 text-sm text-danger">{mutationError}</p> : null}
                         <FormField label="Förlustorsak *" htmlFor="crm-detail-lost-reason">
                             <textarea
                                 id="crm-detail-lost-reason"

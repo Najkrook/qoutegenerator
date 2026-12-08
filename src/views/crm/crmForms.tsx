@@ -17,9 +17,11 @@ import {
     CRM_STAGE_LABELS,
     CrmModal,
     FormField,
+    getQuickRescheduleAt,
     inputClass,
     primaryButtonClass,
-    secondaryButtonClass
+    secondaryButtonClass,
+    toLocalDateTimeValue
 } from './crmShared';
 
 export type CompanyFormValues = Omit<CrmCreateCompanyInput, 'actor' | 'id'>;
@@ -300,19 +302,17 @@ export function DealFormModal({
         setCompanyId(initial?.companyId || defaultCompanyId);
         setContactId(initial?.primaryContactId || defaultContactId);
         setOwnerId(initial?.ownerId || '');
-        setStage(initial?.stage === 'quote' && !initial.quoteId ? 'lead' : initial?.stage || 'lead');
+        setStage('lead');
         setValueSek(initial?.valueSek ? String(initial.valueSek) : '');
         setExpectedCloseDate(initial?.expectedCloseAtMs
             ? new Date(initial.expectedCloseAtMs).toISOString().slice(0, 10)
             : '');
-        setLostReason(initial?.lostReason || '');
+        setLostReason('');
         setTags((initial?.tags || []).join(', '));
     }, [defaultCompanyId, defaultContactId, initial, open]);
 
     const filteredContacts = contacts.filter((contact) => !contact.archived && (!companyId || contact.companyId === companyId));
-    const availableStages = CRM_DEAL_STAGES.filter((stageOption) => (
-        stageOption !== 'quote' || Boolean(initial?.quoteId)
-    ));
+    const availableStages = CRM_DEAL_STAGES.filter((stageOption) => stageOption !== 'quote');
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
         event.preventDefault();
@@ -323,11 +323,10 @@ export function DealFormModal({
             primaryContactId: contactId || null,
             ownerId: ownerId || null,
             ownerName: owner?.name || owner?.email || '',
-            stage,
             valueSek: Math.max(0, Number(valueSek) || 0),
             expectedCloseAtMs: expectedCloseDate ? new Date(`${expectedCloseDate}T12:00:00`).getTime() : null,
-            lostReason: stage === 'lost' ? lostReason.trim() : '',
-            tags: parseTags(tags)
+            tags: parseTags(tags),
+            ...(initial ? {} : { stage, lostReason: stage === 'lost' ? lostReason.trim() : '' })
         };
         await onSubmit(input);
     };
@@ -336,7 +335,7 @@ export function DealFormModal({
         <CrmModal
             open={open}
             title={initial ? 'Redigera affär' : 'Skapa affär'}
-            description="Affären placeras direkt i vald pipelinefas."
+            description={initial ? 'Ändra affärens fas under Affärsuppgifter.' : 'Affären placeras direkt i vald pipelinefas.'}
             onClose={onClose}
         >
             <form onSubmit={(event) => void handleSubmit(event)}>
@@ -379,13 +378,15 @@ export function DealFormModal({
                             ))}
                         </select>
                     </FormField>
-                    <FormField label="Pipelinefas" htmlFor="crm-deal-stage">
-                        <select id="crm-deal-stage" className={inputClass} value={stage} onChange={(event) => setStage(event.target.value as CrmDealStage)}>
-                            {availableStages.map((stageOption) => (
-                                <option key={stageOption} value={stageOption}>{CRM_STAGE_LABELS[stageOption]}</option>
-                            ))}
-                        </select>
-                    </FormField>
+                    {!initial ? (
+                        <FormField label="Pipelinefas" htmlFor="crm-deal-stage">
+                            <select id="crm-deal-stage" className={inputClass} value={stage} onChange={(event) => setStage(event.target.value as CrmDealStage)}>
+                                {availableStages.map((stageOption) => (
+                                    <option key={stageOption} value={stageOption}>{CRM_STAGE_LABELS[stageOption]}</option>
+                                ))}
+                            </select>
+                        </FormField>
+                    ) : null}
                     <FormField label="Affärsvärde (SEK)" htmlFor="crm-deal-value">
                         <input id="crm-deal-value" type="number" min="0" step="1" className={inputClass} value={valueSek} onChange={(event) => setValueSek(event.target.value)} />
                     </FormField>
@@ -397,7 +398,7 @@ export function DealFormModal({
                             <input id="crm-deal-tags" className={inputClass} value={tags} onChange={(event) => setTags(event.target.value)} />
                         </FormField>
                     </div>
-                    {stage === 'lost' ? (
+                    {!initial && stage === 'lost' ? (
                         <div className="sm:col-span-2">
                             <FormField label="Förlustorsak *" htmlFor="crm-deal-lost-reason">
                                 <textarea id="crm-deal-lost-reason" rows={3} className={inputClass} value={lostReason} onChange={(event) => setLostReason(event.target.value)} required />
@@ -418,6 +419,7 @@ interface ActivityFormModalProps extends FormModalProps<CrmActivity, ActivityFor
     defaultCompanyId?: string;
     defaultContactId?: string;
     defaultDealId?: string;
+    planningFollowUp?: boolean;
 }
 
 const ACTIVITY_TYPES: Array<{ value: CrmActivityType; label: string }> = [
@@ -436,6 +438,7 @@ export function ActivityFormModal({
     defaultCompanyId = '',
     defaultContactId = '',
     defaultDealId = '',
+    planningFollowUp = false,
     saving,
     error,
     onClose,
@@ -448,6 +451,13 @@ export function ActivityFormModal({
     const [contactId, setContactId] = useState('');
     const [dealId, setDealId] = useState('');
     const [dateTime, setDateTime] = useState('');
+    const [dateError, setDateError] = useState('');
+    const activityType = planningFollowUp ? 'task' : type;
+    const followUpContext = planningFollowUp ? [
+        deals.find((deal) => deal.id === defaultDealId)?.title,
+        companies.find((company) => company.id === defaultCompanyId)?.name,
+        contacts.find((contact) => contact.id === defaultContactId)?.name
+    ].filter(Boolean).join(' · ') : '';
 
     useEffect(() => {
         if (!open) return;
@@ -458,22 +468,37 @@ export function ActivityFormModal({
         setContactId(defaultContactId);
         setDealId(defaultDealId);
         setDateTime('');
-    }, [defaultCompanyId, defaultContactId, defaultDealId, open]);
+        setDateError('');
+    }, [defaultCompanyId, defaultContactId, defaultDealId, open, planningFollowUp]);
+
+    const selectQuickDate = (days: 1 | 7): void => {
+        const now = new Date();
+        const dueAt = dateTime ? new Date(dateTime) : new Date(now);
+        if (!dateTime) dueAt.setHours(9, 0, 0, 0);
+        setDateTime(toLocalDateTimeValue(getQuickRescheduleAt({ dueAtMs: dueAt.getTime() }, days, now.getTime())));
+        setDateError('');
+    };
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
         event.preventDefault();
-        const timestamp = dateTime ? new Date(dateTime).getTime() : Date.now();
+        if (saving) return;
+        const now = Date.now();
+        const timestamp = dateTime ? new Date(dateTime).getTime() : now;
+        if (planningFollowUp && (!Number.isFinite(timestamp) || timestamp <= now)) {
+            setDateError('Välj en tidpunkt i framtiden.');
+            return;
+        }
         const input: ActivityFormValues = {
-            type,
-            status: type === 'task' ? 'open' : 'completed',
+            type: activityType,
+            status: activityType === 'task' ? 'open' : 'completed',
             subject: subject.trim(),
             notes: notes.trim(),
-            companyId: companyId || null,
-            contactId: contactId || null,
-            dealId: dealId || null,
-            dueAtMs: type === 'task' ? timestamp : null,
-            occurredAtMs: type === 'task' ? Date.now() : timestamp,
-            completedAtMs: type === 'task' ? null : timestamp
+            companyId: (planningFollowUp ? defaultCompanyId : companyId) || null,
+            contactId: (planningFollowUp ? defaultContactId : contactId) || null,
+            dealId: (planningFollowUp ? defaultDealId : dealId) || null,
+            dueAtMs: activityType === 'task' ? timestamp : null,
+            occurredAtMs: activityType === 'task' ? now : timestamp,
+            completedAtMs: activityType === 'task' ? null : timestamp
         };
         await onSubmit(input);
     };
@@ -481,68 +506,89 @@ export function ActivityFormModal({
     return (
         <CrmModal
             open={open}
-            title="Registrera aktivitet"
-            description="Aktiviteten visas i kundens och affärens gemensamma tidslinje."
+            title={planningFollowUp ? 'Planera uppföljning' : 'Registrera aktivitet'}
+            description={planningFollowUp ? followUpContext : 'Aktiviteten visas i kundens och affärens gemensamma tidslinje.'}
+            dismissible={!saving}
             onClose={onClose}
         >
             <form onSubmit={(event) => void handleSubmit(event)}>
                 <div className="grid gap-4 px-5 py-5 sm:grid-cols-2 sm:px-6">
                     <div className="sm:col-span-2"><FormError message={error} /></div>
-                    <FormField label="Typ" htmlFor="crm-activity-type">
-                        <select id="crm-activity-type" className={inputClass} value={type} onChange={(event) => setType(event.target.value as CrmActivityType)}>
-                            {ACTIVITY_TYPES.map((option) => (
-                                <option key={option.value} value={option.value}>{option.label}</option>
-                            ))}
-                        </select>
-                    </FormField>
-                    <FormField label={type === 'task' ? 'Förfallotid *' : 'Tidpunkt'} htmlFor="crm-activity-time">
-                        <input
-                            id="crm-activity-time"
-                            type="datetime-local"
-                            className={inputClass}
-                            value={dateTime}
-                            onChange={(event) => setDateTime(event.target.value)}
-                            required={type === 'task'}
-                        />
-                    </FormField>
                     <div className="sm:col-span-2">
                         <FormField label="Rubrik *" htmlFor="crm-activity-subject">
                             <input id="crm-activity-subject" className={inputClass} value={subject} onChange={(event) => setSubject(event.target.value)} required autoFocus />
                         </FormField>
                     </div>
-                    <FormField label="Kund" htmlFor="crm-activity-company">
-                        <select id="crm-activity-company" className={inputClass} value={companyId} onChange={(event) => setCompanyId(event.target.value)}>
-                            <option value="">Ingen vald kund</option>
-                            {companies.filter((company) => !company.archived).map((company) => (
-                                <option key={company.id} value={company.id}>{company.name}</option>
-                            ))}
-                        </select>
-                    </FormField>
-                    <FormField label="Kontakt" htmlFor="crm-activity-contact">
-                        <select id="crm-activity-contact" className={inputClass} value={contactId} onChange={(event) => setContactId(event.target.value)}>
-                            <option value="">Ingen vald kontakt</option>
-                            {contacts.filter((contact) => !contact.archived).map((contact) => (
-                                <option key={contact.id} value={contact.id}>{contact.name}</option>
-                            ))}
-                        </select>
-                    </FormField>
-                    <div className="sm:col-span-2">
-                        <FormField label="Affär" htmlFor="crm-activity-deal">
-                            <select id="crm-activity-deal" className={inputClass} value={dealId} onChange={(event) => setDealId(event.target.value)}>
-                                <option value="">Ingen vald affär</option>
-                                {deals.filter((deal) => !deal.archived).map((deal) => (
-                                    <option key={deal.id} value={deal.id}>{deal.title}</option>
+                    {!planningFollowUp ? (
+                        <FormField label="Typ" htmlFor="crm-activity-type">
+                            <select id="crm-activity-type" className={inputClass} value={type} onChange={(event) => setType(event.target.value as CrmActivityType)}>
+                                {ACTIVITY_TYPES.map((option) => (
+                                    <option key={option.value} value={option.value}>{option.label}</option>
                                 ))}
                             </select>
                         </FormField>
+                    ) : null}
+                    <div className={planningFollowUp ? 'sm:col-span-2' : undefined}>
+                        <FormField label={activityType === 'task' ? 'Förfallotid *' : 'Tidpunkt'} htmlFor="crm-activity-time">
+                            <input
+                                id="crm-activity-time"
+                                type="datetime-local"
+                                className={inputClass}
+                                value={dateTime}
+                                onChange={(event) => {
+                                    setDateTime(event.target.value);
+                                    setDateError('');
+                                }}
+                                required={activityType === 'task'}
+                                aria-invalid={Boolean(dateError) || undefined}
+                                aria-describedby={dateError ? 'crm-activity-time-error' : undefined}
+                            />
+                        </FormField>
+                        {dateError ? <p id="crm-activity-time-error" role="alert" className="mt-2 text-sm text-danger">{dateError}</p> : null}
+                        {planningFollowUp ? (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                                <button type="button" className={secondaryButtonClass} disabled={saving} onClick={() => selectQuickDate(1)}>Imorgon</button>
+                                <button type="button" className={secondaryButtonClass} disabled={saving} onClick={() => selectQuickDate(7)}>Nästa vecka</button>
+                            </div>
+                        ) : null}
                     </div>
+                    {!planningFollowUp ? (
+                        <>
+                            <FormField label="Kund" htmlFor="crm-activity-company">
+                                <select id="crm-activity-company" className={inputClass} value={companyId} onChange={(event) => setCompanyId(event.target.value)}>
+                                    <option value="">Ingen vald kund</option>
+                                    {companies.filter((company) => !company.archived).map((company) => (
+                                        <option key={company.id} value={company.id}>{company.name}</option>
+                                    ))}
+                                </select>
+                            </FormField>
+                            <FormField label="Kontakt" htmlFor="crm-activity-contact">
+                                <select id="crm-activity-contact" className={inputClass} value={contactId} onChange={(event) => setContactId(event.target.value)}>
+                                    <option value="">Ingen vald kontakt</option>
+                                    {contacts.filter((contact) => !contact.archived).map((contact) => (
+                                        <option key={contact.id} value={contact.id}>{contact.name}</option>
+                                    ))}
+                                </select>
+                            </FormField>
+                            <div className="sm:col-span-2">
+                                <FormField label="Affär" htmlFor="crm-activity-deal">
+                                    <select id="crm-activity-deal" className={inputClass} value={dealId} onChange={(event) => setDealId(event.target.value)}>
+                                        <option value="">Ingen vald affär</option>
+                                        {deals.filter((deal) => !deal.archived).map((deal) => (
+                                            <option key={deal.id} value={deal.id}>{deal.title}</option>
+                                        ))}
+                                    </select>
+                                </FormField>
+                            </div>
+                        </>
+                    ) : null}
                     <div className="sm:col-span-2">
                         <FormField label="Anteckning" htmlFor="crm-activity-notes">
                             <textarea id="crm-activity-notes" rows={4} className={inputClass} value={notes} onChange={(event) => setNotes(event.target.value)} />
                         </FormField>
                     </div>
                 </div>
-                <ModalActions saving={saving} onClose={onClose} submitLabel="Spara aktivitet" />
+                <ModalActions saving={saving} onClose={onClose} submitLabel={planningFollowUp ? 'Spara uppföljning' : 'Spara aktivitet'} />
             </form>
         </CrmModal>
     );

@@ -3,6 +3,7 @@
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -39,6 +40,8 @@ const quoteSaveState = vi.hoisted(() => ({
         }
     }))
 }));
+
+const subscribeQuoteCrmLink = vi.hoisted(() => vi.fn(() => () => {}));
 
 const orderRequestState = vi.hoisted(() => ({
     getOrderRequestByQuoteVersion: vi.fn(async () => null),
@@ -97,7 +100,8 @@ vi.mock('../src/features/excelExport', () => ({
 }));
 
 vi.mock('../src/services/quoteRepositoryClient', () => ({
-    quoteRepository: {}
+    quoteRepository: {},
+    subscribeQuoteCrmLink
 }));
 
 vi.mock('../src/services/quoteSaveService', () => ({
@@ -131,6 +135,7 @@ vi.mock('../src/services/orderRequestService', () => ({
 import { SummaryExport } from '../src/views/SummaryExport';
 import { AuthContext } from '../src/store/AuthContext';
 import { QuoteContext } from '../src/store/QuoteContext';
+import { QuoteCrmLinkProvider } from '../src/store/QuoteCrmLinkContext';
 import { createInitialQuoteState } from '../src/store/quoteStateSchema';
 import { createQuotePdfBlob } from '../src/services/quotePdfService';
 
@@ -171,18 +176,23 @@ function createQuoteState(overrides = {}) {
     };
 }
 
-async function renderSummaryExport({ stateOverrides = {}, authOverrides = {}, props = {}, hasUnsavedChanges = true } = {}) {
+async function renderSummaryExport({ stateOverrides = {}, authOverrides = {}, props = {}, hasUnsavedChanges = true, quoteRoute } = {}) {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
     const dispatch = vi.fn();
 
     const renderWith = async (nextStateOverrides = stateOverrides) => {
+        const summary = <SummaryExport onPrev={() => {}} {...props} />;
         await act(async () => {
             root.render(
                 <AuthContext.Provider value={createAuthValue(authOverrides)}>
                     <QuoteContext.Provider value={{ state: createQuoteState(nextStateOverrides), dispatch, hasUnsavedChanges, workspaceGeneration: 0 }}>
-                        <SummaryExport onPrev={() => {}} {...props} />
+                        {quoteRoute ? (
+                            <MemoryRouter initialEntries={[quoteRoute]}>
+                                <QuoteCrmLinkProvider>{summary}</QuoteCrmLinkProvider>
+                            </MemoryRouter>
+                        ) : summary}
                     </QuoteContext.Provider>
                 </AuthContext.Provider>
             );
@@ -225,6 +235,7 @@ async function waitForPreviewDebounce() {
 
 beforeEach(() => {
     globalThis.sessionStorage.clear();
+    subscribeQuoteCrmLink.mockReset().mockReturnValue(() => {});
     fileUtilsState.downloadBlob.mockReset();
     fileUtilsState.saveBlobWithPicker.mockReset();
     fileUtilsState.saveBlobWithPicker.mockResolvedValue('saved');
@@ -682,6 +693,45 @@ describe('SummaryExport PDF override', () => {
             expect.any(Object)
         );
         expect(activityState.safeLogActivity).not.toHaveBeenCalled();
+    });
+
+    it('shows a return to the deal after saving and repairs the link without saving another revision', async () => {
+        const quote = { ownerUid: 'user-1', quoteId: 'quote-1' };
+        const dealId = 'deal/1';
+        let publishMetadata;
+        subscribeQuoteCrmLink.mockImplementation((_, onChange) => {
+            publishMetadata = onChange;
+            return () => {};
+        });
+        let finishRepair;
+        quoteSaveState.repairCrm.mockImplementationOnce(() => new Promise((resolve) => { finishRepair = resolve; }));
+        const { container, dispatch, rerender } = await renderSummaryExport({
+            authOverrides: { canViewEverything: true, accessLevel: 'full' },
+            props: { crmDealId: dealId },
+            quoteRoute: '/quote/new/summary?crmDealId=deal%2F1'
+        });
+        const returnLink = () => [...container.querySelectorAll('a')].find((item) => item.textContent === 'Tillbaka till affären');
+
+        expect(returnLink()).toBeUndefined();
+        await clickButton(container, 'Spara offert');
+        await rerender(dispatch.mock.calls[0][0].payload.statePatch);
+        await act(async () => publishMetadata({
+            crmDealId: null,
+            crmSynchronizationIssue: { code: 'timeout', dealId, requiresRelink: false }
+        }));
+        expect(returnLink()?.getAttribute('href')).toBe('/crm/deals/deal%2F1');
+
+        await clickButton(container, 'Försök reparera CRM-länken igen');
+        expect(quoteSaveState.repairCrm).toHaveBeenCalledWith(expect.objectContaining({ quote, canManageAllQuotes: true }));
+        expect(findButton(container, 'Spara ny version').disabled).toBe(true);
+        await act(async () => {
+            publishMetadata({ crmDealId: dealId, crmSynchronizationIssue: null });
+            finishRepair({ status: 'repaired', quote, dealId });
+        });
+        expect(quoteSaveState.save).toHaveBeenCalledTimes(1);
+        expect(returnLink()?.getAttribute('href')).toBe('/crm/deals/deal%2F1');
+        expect(findButton(container, 'Spara ny version').disabled).toBe(false);
+        expect(container.textContent).not.toContain('Försök reparera CRM-länken igen');
     });
 
     it('leaves retry recovery to Quote Save and keeps a failed save dirty', async () => {

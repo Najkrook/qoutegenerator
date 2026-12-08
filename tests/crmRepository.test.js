@@ -358,6 +358,35 @@ describe('crmRepository CRUD, search, and paging', () => {
 });
 
 describe('crmRepository activity derivation', () => {
+    it('returns all open tasks, including old and undated tasks, from a single activity read', async () => {
+        const dueAtMs = Date.parse('2026-07-24T08:00:00Z');
+        const openTask = { type: 'task', status: 'open', subject: 'Ring kunden', dueAtMs };
+        const storedTasks = Object.fromEntries(Array.from({ length: 501 }, (_, index) => [
+            `crm_activities/task-${index}`,
+            { ...openTask, occurredAtMs: dueAtMs + index }
+        ]));
+        const firestore = createFirestoreMock({
+            ...storedTasks,
+            'crm_activities/old-task': { ...openTask, createdAtMs: dueAtMs - 86400000 },
+            'crm_activities/undated-task': { ...openTask, dueAtMs: null },
+            'crm_activities/archived-task': { ...openTask, archived: true },
+            'crm_activities/completed-task': { ...openTask, status: 'completed' },
+            'crm_activities/customer-note': { type: 'note', status: 'open', occurredAtMs: dueAtMs }
+        });
+        const getDocs = vi.fn(firestore.getDocs);
+        const repo = createCrmRepository({ ...firestore, getDocs });
+
+        const tasks = await repo.listOpenTasks();
+
+        expect(getDocs).toHaveBeenCalledTimes(1);
+        expect(tasks).toHaveLength(503);
+        expect(tasks.slice(-2)).toMatchObject([
+            { id: 'old-task', dueAtMs, occurredAtMs: dueAtMs - 86400000 },
+            { id: 'undated-task', dueAtMs: null }
+        ]);
+        expect(tasks.filter((task) => task.archived || task.type !== 'task' || task.status !== 'open')).toEqual([]);
+    });
+
     it('recomputes deal activity dates after create, complete, and archive', async () => {
         const { repo, setNow } = buildRepo();
         const deal = await repo.createDeal({ actor, title: 'Aktivitetsaffär' });
@@ -392,6 +421,34 @@ describe('crmRepository activity derivation', () => {
         updatedDeal = await repo.getDeal(deal.id);
         expect(updatedDeal.nextActivityAtMs).toBeNull();
         expect(updatedDeal.lastActivityAtMs).toBe(firstTask.occurredAtMs);
+    });
+
+    it('preserves a stage change committed during a follow-up date refresh', async () => {
+        let activityReadStarted;
+        const activityRead = new Promise((resolve) => { activityReadStarted = resolve; });
+        let releaseActivityRead;
+        const pendingActivityRead = new Promise((resolve) => { releaseActivityRead = resolve; });
+        const { repo, mock } = buildRepo({
+            'crm_deals/deal-1': { title: 'Samtidig affär', stage: 'lead' }
+        }, {
+            getDocs: async (ref) => {
+                activityReadStarted();
+                await pendingActivityRead;
+                return mock.getDocs(ref);
+            }
+        });
+        const dueAtMs = Date.parse('2026-07-24T08:00:00Z');
+        const followUp = repo.createActivity({ actor, dealId: 'deal-1', type: 'task', subject: 'Ring kunden', dueAtMs });
+
+        await activityRead;
+        try {
+            await repo.changeDealStage({ actor, dealId: 'deal-1', stage: 'won' });
+        } finally {
+            releaseActivityRead();
+        }
+        await followUp;
+
+        expect(await repo.getDeal('deal-1')).toMatchObject({ stage: 'won', nextActivityAtMs: dueAtMs });
     });
 
     it('creates only tasks as open activities', async () => {
