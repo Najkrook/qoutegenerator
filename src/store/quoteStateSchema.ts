@@ -1,3 +1,4 @@
+import { reconcileXdiFreight } from '../data/heaters';
 import type {
     BahamaInventoryStatus,
     BahamaInventoryV2Item,
@@ -393,7 +394,7 @@ function normalizeBuilderItems(value: unknown): QuoteState['builderItems'] {
         return [];
     }
 
-    return value.map((item, index) => {
+    return reconcileXdiFreight(value.map((item, index) => {
         const safeItem = toRecord<RawPersistedBuilderItem>(item);
         const source = normalizeOptionalDisplayName(safeItem.source);
         const sourceType = normalizeOptionalDisplayName(safeItem.sourceType);
@@ -411,7 +412,7 @@ function normalizeBuilderItems(value: unknown): QuoteState['builderItems'] {
             ...(source ? { source } : {}),
             ...(sourceType ? { sourceType } : {})
         };
-    });
+    }));
 }
 
 function createBaseInitialState(): QuoteState {

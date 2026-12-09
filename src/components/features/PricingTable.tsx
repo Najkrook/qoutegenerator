@@ -4,7 +4,7 @@ import { useAuth } from '../../store/AuthContext';
 import { catalogData } from '../../data/catalog';
 import { computeQuoteTotals } from '../../services/calculationEngine';
 import { translateQuoteTotalsRowModel } from '../../services/exportLocalization';
-import { DEFAULT_UNKNOWN_ADDON_NAME, formatAddonLabel } from '../../utils/addonLabels';
+import { DEFAULT_UNKNOWN_ADDON_NAME, formatAddonLabel, formatBuilderAddonLabel, formatBuilderModelLabel } from '../../utils/addonLabels';
 import { buildEffectiveGridSelections } from '../../utils/gridAutoScale';
 import { getGridRowOrderKey, isGridRowSource, type GridRowSource } from '../../utils/gridRowOrder';
 import type {
@@ -262,7 +262,7 @@ export function PricingTable() {
     const getDefaultBuilderLabel = (source: QuoteTotalsRowSource): string => {
         if (source.type === 'builder') {
             const item = state.builderItems.find((builderItem) => builderItem.id === source.itemId);
-            return `${item?.line || ''} ${item?.model || ''}`.trim();
+            return formatBuilderModelLabel(item?.line, item?.model);
         }
 
         if (source.type === 'builder-addon') {
@@ -275,7 +275,7 @@ export function PricingTable() {
             const lineData = catalogData[item.line];
             const modelData = lineData?.type === 'builder' ? lineData.models?.[item.model] : null;
             const addonDef = findBuilderAddonDefinition(modelData, source.addonId);
-            return formatAddonLabel(addonDef?.name || source.addonId, DEFAULT_UNKNOWN_ADDON_NAME);
+            return formatBuilderAddonLabel(source.addonId, addonDef?.name);
         }
 
         if (source.type === 'builder-custom-addon') {

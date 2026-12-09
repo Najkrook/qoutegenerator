@@ -2,6 +2,7 @@ import React, { type ChangeEvent } from 'react';
 import { useQuote } from '../store/QuoteContext';
 import { useAuth } from '../store/AuthContext';
 import { catalogData } from '../data/catalog';
+import { isXdiFreight } from '../data/heaters';
 import { getCatalogLineName } from '../data/catalogLookup';
 import { PricingTable } from '../components/features/PricingTable';
 import { CustomCosts } from '../components/features/CustomCosts';
@@ -99,6 +100,7 @@ export function Pricing({ onNext, onPrev }: PricingProps) {
                 : (Number.isFinite(item.discountPct) ? item.discountPct : 0);
 
             const nextAddons = (item.addons || []).map((addon) => {
+                if (isXdiFreight(addon)) return addon;
                 const currentAddonDiscount = Number.isFinite(addon.discountPct) ? addon.discountPct : 0;
                 return shouldFollowGlobal(currentAddonDiscount)
                     ? { ...addon, discountPct: nextGlobalDiscount }

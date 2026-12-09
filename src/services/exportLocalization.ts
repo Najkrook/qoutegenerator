@@ -1,4 +1,6 @@
 import { catalogData } from '../data/catalog';
+import { XDI_BLACK, XDI_FREIGHT } from '../data/heaters';
+import { formatBuilderAddonLabel } from '../utils/addonLabels';
 import type { ContractingWorkCustomerRow, QuoteExportLanguage, QuoteTotalsRow } from '../types/contracts';
 
 export const DEFAULT_EXPORT_LANGUAGE: QuoteExportLanguage = 'sv';
@@ -235,6 +237,12 @@ export function translateQuoteTotalsRowModel(
     }
 
     const source = row?.source;
+    if (source?.type === 'builder-addon') {
+        if (source.addonId === XDI_FREIGHT.id && raw === XDI_FREIGHT.name) return 'XDI freight from France to Sweden';
+        if (source.addonId === XDI_BLACK.id && raw === formatBuilderAddonLabel(XDI_BLACK.id, XDI_BLACK.name)) {
+            return 'Add-on: Black finish for XDI';
+        }
+    }
     if (source?.type !== 'grid' && source?.type !== 'grid-addon') {
         return translateSystemLabel(raw, language);
     }
@@ -263,6 +271,7 @@ export function translateQuoteTotalsRowModel(
 
 export function translateGroupLabel(value: unknown, language: unknown = DEFAULT_EXPORT_LANGUAGE): string {
     const raw = String(value ?? '');
+    if (raw === 'Fiesta') return normalizeExportLanguage(language) === 'en' ? 'Heaters' : 'Värmare';
     if (normalizeExportLanguage(language) !== 'en') {
         return raw;
     }

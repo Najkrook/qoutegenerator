@@ -1,4 +1,5 @@
 import type { BuilderCatalogLineData, CatalogData } from '../types/contracts';
+import { XDI_BLACK, XDI_FREIGHT, XDI_MODEL } from './heaters';
 
 function slugifyBuilderCategoryId(value: unknown, fallback: string): string {
     const normalized = String(value || '')
@@ -41,6 +42,13 @@ function withBuilderAddonCategoryIds(catalog: CatalogData): CatalogData {
         return catalogAcc;
     }, {});
 }
+
+const fiesta12KwPrice = 19815;
+const fiestaAccessories = [
+    { id: "fiesta_foderrör", name: "Rostfritt Foderrör + Markplatta", price: 2815 },
+    { id: "fiesta_passram", name: "Passram + Däxel", price: 3406 },
+    { id: "fiesta_tipphylsa", name: "Tipphylsa", price: 3260 }
+];
 
 const rawCatalogData: CatalogData = {
     BaHaMa: {
@@ -1224,31 +1232,33 @@ const rawCatalogData: CatalogData = {
         ]
     },
     Fiesta: {
-        name: "Fiesta",
+        name: "Värmare",
         type: "builder",
         currency: "SEK",
         models: {
             "FIESTA Biogasstolpe 12 kW": {
                 name: "FIESTA Biogasstolpe 12 kW",
                 sizes: {
-                    "Slim": { price: 19815 }
+                    "Slim": { price: fiesta12KwPrice }
                 },
-                addons: [
-                    { id: "fiesta_foderrör", name: "Rostfritt Foderrör + Markplatta", price: 2815 },
-                    { id: "fiesta_passram", name: "Passram + Däxel", price: 3406 },
-                    { id: "fiesta_tipphylsa", name: "Tipphylsa", price: 3260 }
-                ]
+                addons: fiestaAccessories
+            },
+            "FIESTA Biogasstolpe 7 kW": {
+                name: "FIESTA Biogasstolpe 7 kW",
+                sizes: { "Slim": { price: fiesta12KwPrice - 365 } },
+                addons: fiestaAccessories
+            },
+            [XDI_MODEL]: {
+                name: XDI_MODEL,
+                sizes: { "Standard": { price: 26643 } },
+                addons: [XDI_BLACK, XDI_FREIGHT]
             },
             "Vent-Twist": {
                 name: "Vent-Twist",
                 sizes: {
                     "Slim": { price: 20886 }
                 },
-                addons: [
-                    { id: "fiesta_foderrör", name: "Rostfritt Foderrör + Markplatta", price: 2815 },
-                    { id: "fiesta_passram", name: "Passram + Däxel", price: 3406 },
-                    { id: "fiesta_tipphylsa", name: "Tipphylsa", price: 3260 }
-                ]
+                addons: fiestaAccessories
             }
         }
     }

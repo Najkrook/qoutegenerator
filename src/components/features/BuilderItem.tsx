@@ -1,6 +1,7 @@
 import type { ChangeEvent, ReactNode } from 'react';
 import { useQuote } from '../../store/QuoteContext';
 import { getBuilderCatalogLine } from '../../data/catalogLookup';
+import { isXdiFreight, XDI_FREIGHT } from '../../data/heaters';
 import type {
     BuilderAddon,
     BuilderCatalogAddonCategory,
@@ -158,7 +159,7 @@ export function BuilderItem({ item, index, onRemove }: BuilderItemProps) {
         const oldQty = item.qty;
 
         const newAddons = item.addons.map((addon) => {
-            if (!isCustomBuilderAddon(addon) && addon.qty === oldQty) {
+            if (!isCustomBuilderAddon(addon) && !isXdiFreight(addon) && addon.qty === oldQty) {
                 return { ...addon, qty: newQty };
             }
             return addon;
@@ -183,7 +184,7 @@ export function BuilderItem({ item, index, onRemove }: BuilderItemProps) {
     };
 
     const updateAddonQty = (addonId: string, qtyValue: string) => {
-        const newQty = Number.parseInt(qtyValue, 10) || 1;
+        const newQty = Math.max(1, Number.parseInt(qtyValue, 10) || 1);
         const newAddons = item.addons.map((addon) => (
             !isCustomBuilderAddon(addon) && addon.id === addonId ? { ...addon, qty: newQty } : addon
         ));
@@ -277,12 +278,13 @@ export function BuilderItem({ item, index, onRemove }: BuilderItemProps) {
     });
 
     const itemGrandTotal = itemBaseTotal + addonsTotal;
-    const selectedAddonCount = item.addons.length;
+    const freight = item.addons.find(isXdiFreight);
+    const selectedAddonCount = item.addons.length - (freight ? 1 : 0);
     const selectedAddonBadgeText = selectedAddonCount === 1 ? '1 tillägg' : `${selectedAddonCount} tillägg`;
 
     const getSelectedCategoryCount = (category: NormalizedBuilderAddonCategory): number => {
         const selectedCatalogCount = category.items.filter((addonOption) => (
-            item.addons.some((selectedAddon) => !isCustomBuilderAddon(selectedAddon) && selectedAddon.id === addonOption.id)
+            item.addons.some((selectedAddon) => !isCustomBuilderAddon(selectedAddon) && !isXdiFreight(selectedAddon) && selectedAddon.id === addonOption.id)
         )).length;
         const selectedCustomCount = item.addons.filter((selectedAddon) => (
             isCustomBuilderAddon(selectedAddon) && selectedAddon.categoryId === category.id
@@ -306,7 +308,7 @@ export function BuilderItem({ item, index, onRemove }: BuilderItemProps) {
             <div className="flex justify-between items-center mb-4 pb-4 border-bottom border-panel-border">
                 <h3 className="text-lg font-semibold m-0 flex items-center gap-2">
                     <span className="text-text-secondary cursor-grab">=</span>
-                    {isAddonsOnly ? `Enbart tillägg (${item.model})` : `Produkt ${index + 1} (${item.line})`}
+                    {isAddonsOnly ? `Enbart tillägg (${item.model})` : `Produkt ${index + 1} (${lineData.name})`}
                     {isAddonsOnly && (
                         <span className="inline-flex items-center rounded-full bg-secondary/20 px-2.5 py-1 text-xs font-semibold text-secondary">
                             Utan parasoll
@@ -389,6 +391,16 @@ export function BuilderItem({ item, index, onRemove }: BuilderItemProps) {
                 )}
             </div>
 
+            {freight && (
+                <label className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+                    Antal XDI-leveranser
+                    <input type="number" min="1" step="1" value={freight.qty}
+                        onChange={(event) => updateAddonQty(freight.id, event.target.value)}
+                        className="w-20 rounded-md border border-panel-border bg-input-bg p-2 text-text-primary" />
+                    <span>{XDI_FREIGHT.price.toLocaleString('sv-SE')} kr per leverans från Frankrike till Sverige</span>
+                </label>
+            )}
+
             {addonCategories.length > 0 && (
                 <details open={isAddonsOnly || undefined} className="mt-6 pt-6 border-t border-panel-border group">
                     <summary className="cursor-pointer list-none select-none flex items-center justify-between rounded-md border border-panel-border bg-black/10 px-4 py-3 hover:bg-black/20 transition-colors">
@@ -421,6 +433,7 @@ export function BuilderItem({ item, index, onRemove }: BuilderItemProps) {
                                     </summary>
                                     <div className="p-4 space-y-3">
                                         {category.items.map((addonOption: BuilderCatalogAddonOption) => {
+                                            if (addonOption.id === XDI_FREIGHT.id) return null;
                                             const existingAddon = item.addons.find((addon) => (
                                                 !isCustomBuilderAddon(addon) && addon.id === addonOption.id
                                             ));

@@ -30,7 +30,7 @@ function getProductLineDescription(lineId: string): string {
         return 'Fasta glaspartier.';
     }
 
-    return 'Premium biogas';
+    return 'XDI, FIESTA och Vent-Twist.';
 }
 
 export function buildProductLineOptions(

@@ -1,5 +1,5 @@
 import { buildEffectiveGridSelections } from '../utils/gridAutoScale';
-import { DEFAULT_UNKNOWN_ADDON_NAME, formatAddonLabel } from '../utils/addonLabels';
+import { DEFAULT_UNKNOWN_ADDON_NAME, formatAddonLabel, formatBuilderAddonLabel, formatBuilderModelLabel } from '../utils/addonLabels';
 import { getGridRowOrderKey, isGridRowSource, type GridRowSource } from '../utils/gridRowOrder';
 import type { CatalogData, GridAddonState, QuoteState, QuoteTotalsResult, QuoteTotalsRow } from '../types/contracts';
 
@@ -237,7 +237,7 @@ export function computeQuoteTotals({
 
     for (const item of safeState.builderItems || []) {
         const isAddonsOnly = item?.size === ADDONS_ONLY_SIZE;
-        const defaultModelLabel = `${item?.line || ''} ${item?.model || ''}`.trim();
+        const defaultModelLabel = formatBuilderModelLabel(item?.line, item?.model);
         const displayModelLabel = String(item?.displayName || '').trim() || defaultModelLabel;
 
         let basePrice = 0;
@@ -333,7 +333,7 @@ export function computeQuoteTotals({
             const addonGross = addonUnitPrice * addonQty;
             const addonDiscountSek = addonGross * (addonDiscountPct / 100);
             const addonNet = addonGross - addonDiscountSek;
-            const defaultAddonLabel = formatAddonLabel(addonDef?.name || addon?.id, DEFAULT_UNKNOWN_ADDON_NAME);
+            const defaultAddonLabel = formatBuilderAddonLabel(addon?.id, addonDef?.name);
 
             grossTotalSek += addonGross;
             totalDiscountSek += addonDiscountSek;

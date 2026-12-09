@@ -374,7 +374,7 @@ function PriceListSectionTable({
                                 ) : null}
                                 {group.rows.map((row) => {
                                     const sekPrice = convertPriceListEntryToSek(row, eurToSek);
-                                    const retailerPrice = applyPriceListDiscount(sekPrice, retailerDiscount);
+                                    const retailerPrice = row.excludeFromDiscount ? sekPrice : applyPriceListDiscount(sekPrice, retailerDiscount);
 
                                     return (
                                         <tr key={row.id} className="border-b border-border/70 last:border-b-0">
@@ -413,7 +413,7 @@ function PriceListSectionTable({
                         <div className="divide-y divide-border">
                             {group.rows.map((row) => {
                                 const sekPrice = convertPriceListEntryToSek(row, eurToSek);
-                                const retailerPrice = applyPriceListDiscount(sekPrice, retailerDiscount);
+                                const retailerPrice = row.excludeFromDiscount ? sekPrice : applyPriceListDiscount(sekPrice, retailerDiscount);
 
                                 return (
                                     <article key={row.id} className="p-5">

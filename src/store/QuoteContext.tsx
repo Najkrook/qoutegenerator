@@ -13,6 +13,7 @@ import {
     isBuiltinTemplateId
 } from '../config/legalTemplates.shared';
 import { normalizeExportLanguage } from '../services/exportLocalization';
+import { reconcileXdiFreight } from '../data/heaters';
 
 export const QuoteContext = createContext<QuoteContextValue | undefined>(undefined);
 
@@ -111,7 +112,7 @@ export function quoteReducer(state: QuoteState, action: QuoteReducerAction): Quo
         case 'SET_SELECTED_LINES':
             return markQuoteDraftUpdated({ ...state, selectedLines: action.payload });
         case 'SET_BUILDER_ITEMS':
-            return markQuoteDraftUpdated({ ...state, builderItems: action.payload });
+            return markQuoteDraftUpdated({ ...state, builderItems: reconcileXdiFreight(action.payload, state.builderItems) });
         case 'SET_GRID_SELECTIONS':
             return markQuoteDraftUpdated({ ...state, gridSelections: action.payload });
         case 'SET_CUSTOM_COSTS':

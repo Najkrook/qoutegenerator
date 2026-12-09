@@ -1,3 +1,4 @@
+import { XDI_FREIGHT } from '../data/heaters';
 import type {
     CatalogData,
     CatalogLineData,
@@ -7,6 +8,7 @@ import type {
 export type PriceListEntryKind = 'product' | 'addon';
 
 export interface PriceListEntry {
+    excludeFromDiscount?: boolean;
     id: string;
     categoryName: string;
     currency: string;
@@ -109,6 +111,7 @@ function buildBuilderEntries(
                     lineId,
                     lineName: lineData.name,
                     name: item.name,
+                    ...(item.id === XDI_FREIGHT.id ? { excludeFromDiscount: true } : {}),
                     priceUponRequest: item.priceUponRequest === true,
                     sectionId: createEntryId([lineId, modelId, categoryId]),
                     sectionName: `${modelData.name} · ${categoryName}`,
