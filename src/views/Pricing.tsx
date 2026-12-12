@@ -176,14 +176,14 @@ export function Pricing({ onNext, onPrev }: PricingProps) {
     };
 
     return (
-        <div className="mx-auto max-w-[1200px] animate-fade-in pb-[calc(9rem+env(safe-area-inset-bottom))] sm:pb-24">
+        <div className="mx-auto w-full max-w-[1200px] animate-fade-in pb-[calc(6rem+env(safe-area-inset-bottom))] [&_:is(input,button,select)]:scroll-mb-[calc(6rem+env(safe-area-inset-bottom))]">
             <PageHeader
                 eyebrow="Steg 3 av 4"
                 title="Priser och rabatter"
                 description={(
                     <>
                     {hasProductContent
-                        ? 'Granska produktpriser och applicera rabatter.'
+                        ? 'Granska priser och justera rabatter.'
                         : 'Prissätt offertens entreprenadarbeten.'}{' '}
                     Alla priser visas i <strong className="text-text">SEK</strong>.
                     </>
@@ -191,7 +191,7 @@ export function Pricing({ onNext, onPrev }: PricingProps) {
             />
 
             {hasProductContent ? (
-                <div className="mt-6">
+                <div className="mt-4 sm:mt-6">
                     {isRetailer && (
                         <Panel className="mb-6">
                             <div className="flex flex-col gap-4 p-5 sm:p-6 md:flex-row md:items-start md:justify-between">
@@ -202,10 +202,6 @@ export function Pricing({ onNext, onPrev }: PricingProps) {
                                     <h2 className="mb-0 mt-2 text-xl font-semibold text-text">
                                         Vald produktlinje: {selectedLineName}
                                     </h2>
-                                    <p className="mb-0 mt-2 max-w-2xl text-sm leading-relaxed text-text-muted">
-                                        Den övergripande offertrabatten kan justeras mellan 0 och {retailerDiscountPct}%.
-                                        Radrabatter kan också justeras inom samma spann, medan Övriga kostnader kan läggas till vid behov.
-                                    </p>
                                 </div>
 
                                 <div className="rounded-panel border border-success-border bg-success-bg px-4 py-3 text-sm">
@@ -224,8 +220,8 @@ export function Pricing({ onNext, onPrev }: PricingProps) {
 
                     <div className={`grid grid-cols-1 ${canViewEverything ? 'md:grid-cols-2' : ''} gap-6 mt-8`}>
                         <Panel className={isRetailer ? 'opacity-90' : ''}>
-                            <div className="p-6">
-                            <label htmlFor="global-discount-range" className="mb-2 flex items-center justify-between text-xs font-bold uppercase text-text-muted">
+                            <div className="p-4 sm:p-6">
+                            <label htmlFor="global-discount-range" className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold uppercase text-text-muted">
                                 <span>Övergripande offertrabatt (%)</span>
                                 {isRetailer && (
                                     <span className="rounded bg-action-soft px-2 py-0.5 text-[10px] tracking-wider text-action-soft-text">
@@ -243,7 +239,7 @@ export function Pricing({ onNext, onPrev }: PricingProps) {
                                     step="1"
                                     value={globalDiscountPct}
                                     onChange={handleGlobalDiscountChange}
-                                    className="flex-1 accent-action"
+                                    className="min-w-0 flex-1 accent-action"
                                 />
                                 <label className="sr-only" htmlFor="global-discount-value">
                                     Övergripande offertrabatt i procent
@@ -260,7 +256,7 @@ export function Pricing({ onNext, onPrev }: PricingProps) {
                                     className="w-20 rounded-control border border-control-border bg-input p-2 text-center font-bold text-text"
                                 />
                             </div>
-                            <p className="mb-0 mt-2 text-[10px] text-text-muted">
+                            <p className="mb-0 mt-2 text-xs text-text-muted">
                                 {isRetailer
                                     ? `* Rabatt kan sättas mellan 0 och ${retailerDiscountPct}% för ${selectedLineName}, både övergripande och per rad.`
                                     : '* Ändrar snabbt alla rader som följer standardrabatten. Manuellt justerade rader behåller sitt värde.'}
@@ -270,13 +266,13 @@ export function Pricing({ onNext, onPrev }: PricingProps) {
 
                         {canViewEverything && (
                             <Panel>
-                                <div className="p-6">
+                                <div className="p-4 sm:p-6">
                                 <label htmlFor="exchange-rate" className="mb-2 block text-xs font-bold uppercase text-text-muted">
                                     Växelkurs (EUR till SEK)
                                 </label>
-                                <div className="flex items-center gap-4">
-                                    <div className="flex flex-1 items-center gap-2 text-2xl font-black text-text-muted">
-                                        1.00 <span className="text-xs font-normal">EUR</span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex flex-1 items-center gap-2 text-xl font-bold text-text-muted">
+                                        1 <span className="text-xs font-normal">EUR</span>
                                         <span className="text-action">=</span>
                                     </div>
                                     <input
@@ -300,18 +296,15 @@ export function Pricing({ onNext, onPrev }: PricingProps) {
             {showContractingWork ? <ContractingWorkPricing /> : null}
 
             <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-surface-raised/95 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur-md">
-                <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-2 sm:grid-cols-2 sm:items-center">
+                <div className="mx-auto grid max-w-[1200px] grid-cols-[auto_1fr] items-center gap-2 sm:grid-cols-2">
                     <Button
                         onClick={onPrev}
                         className="w-full sm:w-auto sm:justify-self-start"
                     >
-                        Tillbaka till konfiguration
+                        <span>Tillbaka<span className="sr-only sm:not-sr-only"> till konfiguration</span></span>
                     </Button>
                     <Button
-                        onClick={() => {
-                            window.scrollTo(0, 0);
-                            onNext();
-                        }}
+                        onClick={onNext}
                         className="w-full sm:w-auto sm:justify-self-end"
                         variant="primary"
                     >

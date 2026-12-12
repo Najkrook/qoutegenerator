@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { DOOR_SIZES, MIN_DIMENSION_MM, SECTION_SIZES, STEP_MM } from '../../utils/sectionCalculator';
+import { CORNER_POST_BUILD_MM, DOOR_SIZES, MIN_DIMENSION_MM, SECTION_SIZES, SIDE_CORNER_OVERLAP_MM, STEP_MM } from '../../utils/sectionCalculator';
 import {
     DEFAULT_PARASOL_PRESET_ID,
     FIESTA_DIAMETER_MM,
@@ -38,6 +38,8 @@ const EDGE_LABELS: Record<SketchEdgeKey, string> = {
 };
 
 interface DelayedInputProps {
+    id: string;
+    describedBy?: string;
     value: string | number;
     min: number;
     step: number;
@@ -93,7 +95,7 @@ function normalizeDoorSize(rawValue: string | number): number {
     return nearestFromList(base, DOOR_SIZES);
 }
 
-function DelayedInput({ value, min, step, onValueCommit, className }: DelayedInputProps) {
+function DelayedInput({ id, describedBy, value, min, step, onValueCommit, className }: DelayedInputProps) {
     const [localValue, setLocalValue] = useState<string | number>(value);
 
     useEffect(() => {
@@ -102,6 +104,7 @@ function DelayedInput({ value, min, step, onValueCommit, className }: DelayedInp
 
     const handleBlur = () => {
         if (String(localValue) !== String(value)) {
+            setLocalValue(value);
             onValueCommit(localValue);
         }
     };
@@ -114,6 +117,8 @@ function DelayedInput({ value, min, step, onValueCommit, className }: DelayedInp
 
     return (
         <input
+            id={id}
+            aria-describedby={describedBy}
             type="number"
             value={localValue}
             step={step}
@@ -230,6 +235,9 @@ export function SketchSetupPanel({
     const hasRightDepth = depthRight > 0;
     const hasAnySideDepth = hasLeftDepth || hasRightDepth;
     const isStraightEqualDepth = equalDepth && depth === 0;
+    const adjustedSides = (equalDepth ? [edgeSummaries?.left] : [edgeSummaries?.left, edgeSummaries?.right])
+        .filter((edge): edge is EdgeSummary => Boolean(edge?.enabled && edge.setbackMm > 0));
+    const depthDescription = adjustedSides.length ? 'sketch-depth-adjustment' : undefined;
     const lastNonZeroEqualDepthRef = useRef(MIN_DIMENSION_MM);
 
     useEffect(() => {
@@ -263,19 +271,13 @@ export function SketchSetupPanel({
 
     return (
         <div className="space-y-5">
-            <div className="space-y-1">
-                <h3 className="text-lg font-semibold text-text-primary m-0">Grundinställningar</h3>
-                <p className="text-sm text-text-secondary m-0">
-                    Ange mått och styr hur layouten ska fördelas innan du jobbar vidare i ritningen.
-                </p>
-            </div>
-
-            <PanelSection title="Mått" subtitle="Alla mått anges i millimeter.">
-                <SettingsSurface surfaceId="sketch-measurements" className="space-y-3.5">
+            <PanelSection title={`Mått i steg om ${STEP_MM} mm`}>
+                <SettingsSurface surfaceId="sketch-measurements" className="space-y-2 sm:space-y-3.5">
                     <div className="grid grid-cols-2 gap-4">
                         <div className="flex flex-col gap-1.5">
-                            <label className="text-xs font-semibold text-text-secondary uppercase">Bredd</label>
+                            <label htmlFor="sketch-width" className="text-xs font-semibold text-text-secondary uppercase">Bredd</label>
                             <DelayedInput
+                                id="sketch-width"
                                 value={width}
                                 step={STEP_MM}
                                 min={MIN_DIMENSION_MM}
@@ -285,8 +287,10 @@ export function SketchSetupPanel({
                         </div>
                         {equalDepth ? (
                             <div className="flex flex-col gap-1.5">
-                                <label className="text-xs font-semibold text-text-secondary uppercase">Djup</label>
+                                <label htmlFor="sketch-depth" className="text-xs font-semibold text-text-secondary uppercase">Djup</label>
                                 <DelayedInput
+                                    id="sketch-depth"
+                                    describedBy={depthDescription}
                                     value={depth}
                                     step={STEP_MM}
                                     min={0}
@@ -307,8 +311,10 @@ export function SketchSetupPanel({
                     {!equalDepth && (
                         <div className="grid grid-cols-2 gap-4">
                             <div className="flex flex-col gap-1.5">
-                                <label className="text-xs font-semibold text-text-secondary uppercase">Vänster djup</label>
+                                <label htmlFor="sketch-depth-left" className="text-xs font-semibold text-text-secondary uppercase">Vänster djup</label>
                                 <DelayedInput
+                                    id="sketch-depth-left"
+                                    describedBy={hasLeftDepth ? depthDescription : undefined}
                                     value={depthLeft}
                                     step={STEP_MM}
                                     min={0}
@@ -317,8 +323,10 @@ export function SketchSetupPanel({
                                 />
                             </div>
                             <div className="flex flex-col gap-1.5">
-                                <label className="text-xs font-semibold text-text-secondary uppercase">Höger djup</label>
+                                <label htmlFor="sketch-depth-right" className="text-xs font-semibold text-text-secondary uppercase">Höger djup</label>
                                 <DelayedInput
+                                    id="sketch-depth-right"
+                                    describedBy={hasRightDepth ? depthDescription : undefined}
                                     value={depthRight}
                                     step={STEP_MM}
                                     min={0}
@@ -326,6 +334,19 @@ export function SketchSetupPanel({
                                     className="bg-panel-bg/75 border border-panel-border text-text-primary p-2.5 rounded-lg outline-none focus:border-primary text-sm"
                                 />
                             </div>
+                        </div>
+                    )}
+                    {depthDescription && (
+                        <div id={depthDescription} aria-live="polite" className="space-y-1 border-t border-border pt-2 text-xs text-text-muted sm:pt-3">
+                            {adjustedSides.map((edge) => (
+                                <div key={edge.edge} className="flex flex-wrap justify-between gap-x-2 font-semibold text-text">
+                                    <span>{equalDepth ? 'Djup på ritningen' : EDGE_LABELS[edge.edge]}</span>
+                                    <span className="tabular-nums">{edge.requestedLength} − {edge.setbackMm} = {edge.effectiveLength} mm</span>
+                                </div>
+                            ))}
+                            <p className="m-0 leading-relaxed">
+                                Hörnöverlappet är {SIDE_CORNER_OVERLAP_MM} mm och hörnstolpen bygger {CORNER_POST_BUILD_MM} mm.
+                            </p>
                         </div>
                     )}
                 </SettingsSurface>
@@ -342,6 +363,7 @@ export function SketchSetupPanel({
                         </div>
                         <button
                             type="button"
+                            aria-label="Lika djup"
                             aria-pressed={equalDepth}
                             className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${equalDepth ? 'bg-primary' : 'bg-gray-600'}`}
                             onClick={() => onChange({ equalDepth: !equalDepth })}
@@ -358,6 +380,7 @@ export function SketchSetupPanel({
                             </div>
                             <button
                                 type="button"
+                                aria-label="Rak 0 mm"
                                 aria-pressed={isStraightEqualDepth}
                                 className={`relative mt-0.5 inline-flex h-4 w-8 shrink-0 rounded-full transition-colors ${isStraightEqualDepth ? 'bg-primary' : 'bg-gray-600'}`}
                                 onClick={toggleStraightLayout}
@@ -450,7 +473,7 @@ export function SketchSetupPanel({
                             return (
                                 <div key={key} className="space-y-1.5 rounded-xl border border-panel-border bg-panel-bg/55 p-3">
                                     <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs font-semibold text-text-primary">{label}</span>
+                                        <label htmlFor={`sketch-count-${key}`} className="text-xs font-semibold text-text-primary">{label}</label>
                                         {hasOverride && (
                                             <button
                                                 type="button"
@@ -463,6 +486,7 @@ export function SketchSetupPanel({
                                         )}
                                     </div>
                                     <DelayedInput
+                                        id={`sketch-count-${key}`}
                                         value={hasOverride ? currentCount : ''}
                                         step={1}
                                         min={1}
@@ -791,7 +815,7 @@ export function SketchInspectorPanel({
                 <div className="rounded-xl border border-panel-border bg-input-bg/70 p-4 space-y-3">
                     <div className="grid grid-cols-2 gap-3 text-sm">
                         <div>
-                            <p className="text-text-secondary m-0">Längd</p>
+                            <p className="text-text-secondary m-0">Ritmått</p>
                             <p className="text-text-primary font-semibold mt-1 mb-0">{selectedEdgeSummary?.effectiveLength ?? 0} mm</p>
                         </div>
                         <div>
@@ -810,6 +834,11 @@ export function SketchInspectorPanel({
                         </div>
                     </div>
 
+                    {selectedEdgeSummary && selectedEdgeSummary.setbackMm > 0 && (
+                        <p className="m-0 text-xs text-text-secondary">
+                            Angivet djup är {selectedEdgeSummary.requestedLength} mm. Hörnet tar {selectedEdgeSummary.setbackMm} mm av djupet.
+                        </p>
+                    )}
                     {selectedEdgeSummary?.autoAdjusted && (
                         <p className="text-xs text-amber-300 m-0">
                             Dörrstorleken på den här kanten har autojusterats till {selectedEdgeSummary.resolvedDoorSize} mm.

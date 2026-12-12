@@ -75,9 +75,9 @@ export function ProductLineSelection({ onNext }: ProductLineSelectionProps) {
     };
     const productLines = buildProductLineOptions(isRetailer, retailer);
     const hasRetailerLines = !isRetailer || productLines.length > 0;
-    const selectedLineId = selectedLines[0] || '';
-    const selectedLine = productLines.find((line) => line.id === selectedLineId) || null;
-    const nextRetailerDiscount = selectedLine?.retailerDiscountPct ?? 0;
+    const retailerGuidance = productLines.length === 1
+        ? 'Produktlinjen är redan vald. Avtalsrabatten gäller automatiskt.'
+        : 'Välj en produktlinje. Avtalsrabatten gäller automatiskt.';
     const canSelectContractingWork = !isRetailer && (accessLevel === 'full' || accessLevel === 'quote-only');
     const contractingWorkEnabled = canSelectContractingWork && contractingWork.enabled;
     const hasSelectedQuoteContent = selectedLines.length > 0 || contractingWorkEnabled;
@@ -162,51 +162,24 @@ export function ProductLineSelection({ onNext }: ProductLineSelectionProps) {
     }, [dispatch, isRetailer, productLines, selectedLines]);
 
     return (
-        <div className="mx-auto max-w-[1200px] animate-fade-in">
+        <div className="mx-auto w-full max-w-[1200px] animate-fade-in">
             <PageHeader
                 eyebrow="Steg 1 av 4"
                 title="Välj offertinnehåll"
-                description="Välj vad offerten ska innehålla."
+                description={isRetailer
+                    ? hasRetailerLines && retailerGuidance
+                    : 'Du kan kombinera flera produktlinjer och entreprenadarbete i samma offert.'}
             />
 
-            {isRetailer && (
-                <Panel className="mb-6">
-                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                        <div className="p-5 sm:p-6">
-                            <p className="m-0 text-[11px] font-bold uppercase tracking-[0.18em] text-text-muted">
-                                Avtalat sortiment
-                            </p>
-                            <h2 className="mb-0 mt-2 text-xl font-semibold text-text">
-                                {retailer?.name || 'Er återförsäljarprofil'}
-                            </h2>
-                            <p className="mb-0 mt-2 max-w-2xl text-sm leading-relaxed text-text-muted">
-                                Här visas de produktlinjer som ingår i ert avtal. När du fortsätter appliceras
-                                linjens avtalade standardrabatt automatiskt i prissteget.
-                            </p>
-                        </div>
-
-                        {selectedLine && (
-                            <div className="m-5 rounded-panel border border-action/30 bg-action-soft px-4 py-3 text-sm text-action-soft-text sm:m-6 sm:ml-0">
-                                <div className="font-semibold text-text">{selectedLine.name}</div>
-                                <div className="mt-1">
-                                    Förhandsvisning: {nextRetailerDiscount}% återförsäljarrabatt
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </Panel>
-            )}
-
             {isRetailer && !hasRetailerLines ? (
-                <div className="mb-6 rounded-panel border border-warning-border bg-warning-bg p-5 text-sm text-warning-text">
+                <div className="my-6 rounded-panel border border-warning-border bg-warning-bg p-5 text-sm text-warning-text">
                     Inga produktlinjer är tillgängliga för ert återförsäljarkonto ännu. Kontakta BRIXX om ni behöver
                     tillgång till fler produktlinjer.
                 </div>
             ) : (
                 <Panel
-                    className="mb-6"
-                    title="Välj innehåll"
-                    description="Du kan kombinera flera produktlinjer och entreprenadarbete i samma offert."
+                    className="my-6 wrap-anywhere"
+                    title={isRetailer && (retailer?.name ? `Avtalat sortiment för ${retailer.name}` : 'Avtalat sortiment')}
                 >
                     <div className="grid grid-cols-1 gap-4 p-5 sm:p-6 md:grid-cols-2 lg:grid-cols-3">
                         {productLines.map((line) => {

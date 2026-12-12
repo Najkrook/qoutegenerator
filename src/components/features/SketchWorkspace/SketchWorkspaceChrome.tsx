@@ -91,7 +91,7 @@ export function SketchWorkspaceHeader({
                         <div className="flex min-w-0 items-baseline gap-2">
                             <span className="hidden shrink-0 text-sm font-semibold text-text xl:inline">Brixx portal</span>
                             <span className="hidden text-text-muted xl:inline" aria-hidden="true">/</span>
-                            <h1 className="truncate text-base font-semibold text-text sm:text-lg">Rita uteservering</h1>
+                            <h1 className="text-xs font-semibold text-text min-[375px]:text-base sm:text-lg">Rita uteservering</h1>
                         </div>
                     </div>
                 </div>
@@ -287,7 +287,7 @@ export function SketchPanelTabs({
         <div
             role="tablist"
             aria-label="Skisspanel"
-            className="grid flex-none grid-cols-3 border-b border-panel-border"
+            className="grid min-w-0 flex-1 grid-cols-3"
         >
             {PANEL_TABS.map((tab) => (
                 <button
@@ -296,7 +296,7 @@ export function SketchPanelTabs({
                     role="tab"
                     aria-selected={activeTab === tab.id}
                     onClick={() => onChange(tab.id)}
-                    className={`relative min-h-12 px-2 text-xs font-semibold transition-colors focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-focus-ring sm:text-sm ${
+                    className={`relative min-h-12 px-1 text-xs font-semibold transition-colors focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-focus-ring sm:text-sm ${
                         activeTab === tab.id
                             ? 'text-text'
                             : 'text-text-muted hover:bg-surface-hover hover:text-text'
@@ -357,7 +357,7 @@ export function SketchResponsivePanel({
                     type="button"
                     aria-expanded="false"
                     onClick={() => onOpenChange(true)}
-                    className="absolute bottom-3 right-3 z-30 inline-flex min-h-11 items-center gap-2 rounded-control border border-control-border bg-panel-bg px-3 text-sm font-semibold text-text shadow-panel transition-colors hover:bg-surface-hover xl:hidden"
+                    className="absolute bottom-14 right-3 z-30 inline-flex min-h-11 items-center gap-2 rounded-control border border-control-border bg-panel-bg px-3 text-sm font-semibold text-text shadow-panel transition-colors hover:bg-surface-hover xl:hidden"
                 >
                     <IconChevronDown aria-hidden="true" className="-rotate-180 md:-rotate-90" size={18} stroke={1.8} />
                     Öppna panel
@@ -379,10 +379,14 @@ export function SketchResponsivePanel({
             <aside
                 ref={panelRef}
                 aria-label="Skissinställningar"
-                className={`${open ? 'flex' : 'hidden'} relative z-50 h-[52%] w-full flex-none flex-col overflow-hidden rounded-t-2xl border border-panel-border bg-panel-bg shadow-panel md:absolute md:inset-y-0 md:left-auto md:right-0 md:h-auto md:max-h-none md:w-[360px] md:rounded-none md:border-y-0 md:border-r-0 xl:static xl:flex xl:h-auto xl:min-h-0 xl:w-[360px] xl:flex-none xl:border-y-0 xl:border-r-0 xl:shadow-none`}
+                className={`${open ? 'flex' : 'hidden'} relative z-50 h-[52%] w-full flex-none flex-col overflow-hidden rounded-t-2xl border border-panel-border bg-panel-bg shadow-panel md:h-auto md:min-h-0 md:w-[360px] md:rounded-none md:border-y-0 md:border-r-0 xl:flex xl:shadow-none`}
             >
-                <div className="relative flex flex-none items-center justify-center border-b border-panel-border py-2 md:justify-end md:px-2 xl:hidden">
-                    <span className="h-1 w-12 rounded-full bg-border md:hidden" aria-hidden="true" />
+                <div className="flex flex-none items-center border-b border-panel-border">
+                    <SketchPanelTabs
+                        activeTab={activeTab}
+                        materialCount={materialCount}
+                        onChange={onTabChange}
+                    />
                     <button
                         type="button"
                         aria-label="Minimera panelen"
@@ -390,16 +394,11 @@ export function SketchResponsivePanel({
                             onOpenChange(false);
                             window.requestAnimationFrame(() => triggerRef.current?.focus());
                         }}
-                        className="absolute right-2 top-1.5 inline-flex min-h-9 min-w-9 items-center justify-center rounded-control text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-text-muted transition-colors hover:bg-surface-hover hover:text-text xl:hidden"
                     >
                         <IconX aria-hidden="true" size={19} stroke={1.8} />
                     </button>
                 </div>
-                <SketchPanelTabs
-                    activeTab={activeTab}
-                    materialCount={materialCount}
-                    onChange={onTabChange}
-                />
                 <div className="min-h-0 flex-1 overflow-y-auto p-4 custom-scrollbar sm:p-5">
                     {children}
                 </div>

@@ -18,14 +18,15 @@ function getActiveRetailerLineIds(productLines: Record<string, { enabled?: boole
 }
 
 export function RetailerDocuments({ onBack }: RetailerDocumentsProps) {
-    const { retailer } = useAuth();
+    const { retailer, canViewEverything, isRetailer } = useAuth();
+    const isStaff = canViewEverything && !isRetailer;
     const [documentsByLine, setDocumentsByLine] = useState<Record<string, RetailerLineDocumentsRecord>>({});
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
     const activeLineIds = useMemo(
-        () => getActiveRetailerLineIds(retailer?.productLines),
-        [retailer?.productLines]
+        () => isStaff ? getCatalogLineIds() : getActiveRetailerLineIds(retailer?.productLines),
+        [isStaff, retailer?.productLines]
     );
 
     const loadDocuments = useCallback(async (): Promise<void> => {
@@ -72,16 +73,18 @@ export function RetailerDocuments({ onBack }: RetailerDocumentsProps) {
     };
 
     return (
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 pb-16 animate-slide-in">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 wrap-anywhere pb-16 animate-slide-in">
             <section className="rounded-2xl border border-panel-border bg-panel-bg p-6 shadow-sm">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div>
                         <h2 className="m-0 text-3xl font-semibold tracking-tight text-text-primary">Produktdokument</h2>
                         <p className="mt-2 text-sm text-text-secondary">
-                            Se färgkartor och installationsinstruktioner för de produktlinjer som är aktiva för ert retailer-konto.
+                            {isStaff
+                                ? 'Här visas publicerade dokument för alla produktlinjer. Hantera dokumenten under Återförsäljare.'
+                                : 'Här hittar ni färgkartor och installationsinstruktioner för era aktiva produktlinjer.'}
                         </p>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex shrink-0 flex-wrap items-center gap-3">
                         <button
                             type="button"
                             onClick={() => {
@@ -97,7 +100,7 @@ export function RetailerDocuments({ onBack }: RetailerDocumentsProps) {
                                 onClick={onBack}
                                 className="rounded-md border border-panel-border bg-black/10 px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-white/5"
                             >
-                                Tillbaka till dashboard
+                                Till startsidan
                             </button>
                         )}
                     </div>
@@ -112,13 +115,15 @@ export function RetailerDocuments({ onBack }: RetailerDocumentsProps) {
                 <section className="rounded-2xl border border-danger/30 bg-danger/10 p-8 text-sm text-text-primary">
                     {error}
                 </section>
-            ) : activeLineIds.length === 0 ? (
+            ) : !isStaff && activeLineIds.length === 0 ? (
                 <section className="rounded-2xl border border-panel-border bg-panel-bg p-8 text-sm text-text-secondary">
-                    Inga produktlinjer är aktiva för ert retailer-konto ännu, så det finns inga dokument att visa.
+                    Inga produktlinjer är aktiva för ert återförsäljarkonto ännu. Kontakta BRIXX för att få tillgång till produktdokument.
                 </section>
             ) : visibleLineRecords.length === 0 ? (
                 <section className="rounded-2xl border border-panel-border bg-panel-bg p-8 text-sm text-text-secondary">
-                    Det finns inga publicerade PDF-dokument för era aktiva produktlinjer ännu.
+                    {isStaff
+                        ? 'Det finns inga publicerade produktdokument ännu.'
+                        : 'Det finns inga publicerade PDF-dokument för era aktiva produktlinjer ännu.'}
                 </section>
             ) : (
                 <div className="grid grid-cols-1 gap-6">
@@ -133,7 +138,7 @@ export function RetailerDocuments({ onBack }: RetailerDocumentsProps) {
                                     {getCatalogLineName(record.lineId) || record.lineId}
                                 </h3>
                                 <p className="mt-2 text-sm text-text-secondary">
-                                    {record.documents.length} dokument tillgängliga för den här produktlinjen.
+                                    {record.documents.length} dokument
                                 </p>
                             </div>
 

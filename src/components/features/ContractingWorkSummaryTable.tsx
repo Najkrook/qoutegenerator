@@ -26,18 +26,18 @@ export function ContractingWorkSummaryTable({
     const title = formatContractingHeading(exportLanguage, contractingWork.projectName, contractingWork.providerName);
 
     return (
-        <section className={`min-w-0 max-w-full overflow-hidden rounded-lg border border-panel-border bg-panel-bg shadow-inner ${className}`.trim()}>
-            <h4 className="m-0 border-b border-panel-border bg-black/20 px-4 py-4 text-base font-bold text-text-primary">
+        <section className={`min-w-0 max-w-full wrap-anywhere rounded-lg border border-panel-border bg-panel-bg shadow-inner ${className}`.trim()}>
+            <h4 className="m-0 rounded-t-lg border-b border-panel-border bg-surface px-4 py-4 text-base font-bold text-text-primary">
                 {title}
             </h4>
-            <div className="min-w-0 max-w-full overflow-x-auto" style={{ contain: 'layout paint' }}>
-                <table className="w-full min-w-[760px] border-collapse text-left">
+            <div className="@container">
+                <table className="w-full border-collapse text-left @max-[40rem]:quote-cards">
                     <thead>
-                        <tr className="bg-black/30 text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+                        <tr className="bg-surface text-[10px] font-bold uppercase tracking-wider text-text-secondary">
                             <th className="border-b border-panel-border p-4">{labels.contractingWorkPackage}</th>
                             <th className="border-b border-panel-border p-4">{labels.contractingScope}</th>
                             <th className="border-b border-panel-border p-4 text-center">{labels.contractingUnit}</th>
-                            <th className="border-b border-panel-border bg-success/80 p-4 text-right text-white">
+                            <th className="border-b border-panel-border bg-success-bg p-4 text-right text-success-text">
                                 {labels.contractingPriceExVat.split('\n').map((line, index) => (
                                     <React.Fragment key={line}>
                                         {index > 0 ? <br /> : null}
@@ -51,20 +51,20 @@ export function ContractingWorkSummaryTable({
                         {contractingWork.rows.map((row) => (
                             <tr key={row.id} className="align-top">
                                 <td className="p-4 text-sm font-bold text-text-primary">{row.workPackage}</td>
-                                <td className="whitespace-pre-wrap p-4 text-sm leading-6 text-text-secondary">{row.scope}</td>
-                                <td className="whitespace-pre-wrap p-4 text-center text-sm text-text-secondary">
+                                <td data-label={labels.contractingScope} className="col-span-full whitespace-pre-wrap p-4 text-sm leading-6 text-text-secondary">{row.scope}</td>
+                                <td data-label={labels.contractingUnit} className="whitespace-pre-wrap p-4 text-center text-sm text-text-secondary">
                                     {formatContractingUnit(row, exportLanguage)}
                                 </td>
-                                <td className="whitespace-nowrap bg-success/10 p-4 text-right text-sm font-bold text-text-primary">
+                                <td data-label={labels.contractingPriceExVat} className="whitespace-nowrap p-4 text-right text-sm font-bold text-text-primary">
                                     {formatSek(row.priceExVatSek)} SEK
                                 </td>
                             </tr>
                         ))}
                     </tbody>
                     <tfoot>
-                        <tr className="border-t-2 border-panel-border bg-black/50">
-                            <td colSpan={3} className="p-4 text-sm font-bold text-white">{labels.contractingBaseValue}</td>
-                            <td className="p-4 text-right text-base font-black text-white">{formatSek(contractingWork.baseTotalSek)} SEK</td>
+                        <tr className="border-t-2 border-panel-border bg-action-soft text-action-soft-text">
+                            <td colSpan={3} className="p-4 text-sm font-bold">{labels.contractingBaseValue}</td>
+                            <td className="p-4 text-right text-base font-black">{formatSek(contractingWork.baseTotalSek)} SEK</td>
                         </tr>
                         {contractingWork.ataEnabled ? (
                             <>

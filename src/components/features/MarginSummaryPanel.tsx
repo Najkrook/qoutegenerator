@@ -80,7 +80,7 @@ export function MarginSummaryPanel({ summaryData, className = '' }: MarginSummar
         .filter((item) => item.count > 0);
 
     return (
-        <section className={`rounded-lg border border-panel-border bg-panel-bg p-6 shadow-sm ${className}`}>
+        <section className={`@container rounded-lg border border-panel-border bg-panel-bg p-4 shadow-sm sm:p-6 ${className}`}>
             <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                     <p className="m-0 text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
@@ -95,32 +95,32 @@ export function MarginSummaryPanel({ summaryData, className = '' }: MarginSummar
                 )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-                <div className="rounded-md border border-panel-border bg-black/20 p-4">
+            <div className="grid grid-cols-1 gap-3 wrap-anywhere @sm:grid-cols-2 @min-[46rem]:grid-cols-4">
+                <div className="rounded-md border border-panel-border bg-surface p-4">
                     <div className="text-xs font-bold uppercase text-text-secondary">Estimerad kostnad</div>
                     <div className="mt-2 text-xl font-black text-text-primary">{formatSek(analysis.totalEstimatedCostSek)}</div>
                 </div>
-                <div className="rounded-md border border-panel-border bg-black/20 p-4">
+                <div className="rounded-md border border-panel-border bg-surface p-4">
                     <div className="text-xs font-bold uppercase text-text-secondary">Estimerad bruttovinst</div>
-                    <div className={`mt-2 text-xl font-black ${analysis.totalEstimatedGrossProfitSek < 0 ? 'text-danger' : 'text-success'}`}>
+                    <div className={`mt-2 text-xl font-black ${analysis.totalEstimatedGrossProfitSek < 0 ? 'text-danger-text' : 'text-success-text'}`}>
                         {formatSek(analysis.totalEstimatedGrossProfitSek)}
                     </div>
                 </div>
-                <div className="rounded-md border border-panel-border bg-black/20 p-4">
+                <div className="rounded-md border border-panel-border bg-surface p-4">
                     <div className="text-xs font-bold uppercase text-text-secondary">Aktuell marginal</div>
-                    <div className={`mt-2 text-xl font-black ${(analysis.actualMarginPct || 0) < 10 ? 'text-warning' : 'text-primary'}`}>
+                    <div className={`mt-2 text-xl font-black ${(analysis.actualMarginPct || 0) < 10 ? 'text-warning-text' : 'text-action-soft-text'}`}>
                         {formatPercent(analysis.actualMarginPct)}
                     </div>
                 </div>
-                <div className="rounded-md border border-panel-border bg-black/20 p-4">
+                <div className="rounded-md border border-panel-border bg-surface p-4">
                     <div className="text-xs font-bold uppercase text-text-secondary">Rabattpåverkan</div>
-                    <div className="mt-2 text-xl font-black text-danger">-{formatSek(analysis.totalDiscountImpactSek)}</div>
+                    <div className="mt-2 text-xl font-black text-danger-text">{formatSek(-Math.round(analysis.totalDiscountImpactSek) || 0)}</div>
                 </div>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
                 <span className="rounded-full border border-panel-border bg-black/20 px-3 py-1 text-xs font-semibold text-text-secondary">
-                    {analysis.includedRowCount} rader i marginaltotal
+                    {analysis.includedRowCount} {analysis.includedRowCount === 1 ? 'rad' : 'rader'} i marginaltotal
                 </span>
                 {reviewBadges.length === 0 ? (
                     <span className="rounded-full border border-success/30 bg-success/10 px-3 py-1 text-xs font-semibold text-success">

@@ -26,7 +26,7 @@ export function AppTopBar({
     onToggleMenu
 }: AppTopBarProps) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-4 py-3 md:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2 sm:gap-4 sm:px-4 sm:py-3 md:px-5">
             <div className="flex items-center gap-3">
                 <Button
                     ref={menuButtonRef}

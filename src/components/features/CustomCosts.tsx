@@ -31,10 +31,9 @@ export function CustomCosts() {
     };
 
     return (
-        <div className="bg-panel-bg border border-panel-border rounded-lg p-6 mt-8">
-            <div className="flex justify-between items-center mb-6">
+        <div className="bg-panel-bg border border-panel-border rounded-lg p-4 sm:p-6 mt-8">
+            <div className="flex flex-wrap gap-3 justify-between items-center mb-4">
                 <h3 className="text-lg font-semibold m-0 flex items-center gap-2">
-                    <span className="bg-secondary/20 text-secondary p-1 rounded text-xs">Extra</span>
                     Övriga kostnader
                 </h3>
                 <button
@@ -48,14 +47,14 @@ export function CustomCosts() {
 
             <div className="space-y-4">
                 {customCosts.length === 0 ? (
-                    <p className="text-center text-text-secondary text-sm italic py-4 opacity-50">Inga övriga kostnader tillagda.</p>
+                    <p className="text-text-secondary text-sm">Inga övriga kostnader tillagda.</p>
                 ) : (
                     customCosts.map((cost, index) => (
-                        <div key={index} className="grid grid-cols-[auto_1fr_150px_100px_auto] items-end gap-4 animate-slide-in">
-                            <div className="text-text-secondary pb-3 cursor-grab" aria-hidden="true">≡</div>
-                            <div className="flex flex-col gap-1.5">
-                                <label className="text-[10px] font-bold text-text-secondary uppercase">Beskrivning</label>
+                        <div key={index} className="grid grid-cols-2 items-end gap-3 border-t border-border pt-4 animate-slide-in md:grid-cols-[minmax(0,1fr)_150px_100px_auto] [&_input]:min-w-0">
+                            <div className="col-span-2 flex flex-col gap-1.5 md:col-span-1">
+                                <label htmlFor={`cost-name-${index}`} className="text-xs font-bold text-text-secondary uppercase">Beskrivning</label>
                                 <input
+                                    id={`cost-name-${index}`}
                                     type="text"
                                     value={cost.description}
                                     onChange={(event: ChangeEvent<HTMLInputElement>) => updateCost(index, { description: event.target.value })}
@@ -64,8 +63,9 @@ export function CustomCosts() {
                                 />
                             </div>
                             <div className="flex flex-col gap-1.5">
-                                <label className="text-[10px] font-bold text-text-secondary uppercase">Pris (SEK)</label>
+                                <label htmlFor={`cost-price-${index}`} className="text-xs font-bold text-text-secondary uppercase">Pris (SEK)</label>
                                 <input
+                                    id={`cost-price-${index}`}
                                     type="number"
                                     value={cost.price}
                                     onChange={(event: ChangeEvent<HTMLInputElement>) => updateCost(index, { price: Number.parseFloat(event.target.value) || 0 })}
@@ -73,8 +73,9 @@ export function CustomCosts() {
                                 />
                             </div>
                             <div className="flex flex-col gap-1.5">
-                                <label className="text-[10px] font-bold text-text-secondary uppercase">Antal</label>
+                                <label htmlFor={`cost-qty-${index}`} className="text-xs font-bold text-text-secondary uppercase">Antal</label>
                                 <input
+                                    id={`cost-qty-${index}`}
                                     type="number"
                                     min="1"
                                     value={cost.qty}
@@ -85,7 +86,7 @@ export function CustomCosts() {
                             <button
                                 type="button"
                                 onClick={() => removeCost(index)}
-                                className="min-h-10 self-end rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-text transition-colors hover:bg-danger-soft/80"
+                                className="col-span-2 min-h-10 self-end justify-self-end rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm font-semibold text-danger-text transition-colors md:col-span-1"
                                 aria-label={`Ta bort kostnad ${index + 1}`}
                             >
                                 Ta bort

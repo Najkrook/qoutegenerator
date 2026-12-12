@@ -1489,7 +1489,6 @@ export function SimpleSketchEditor({
                             selectedParasolId={config.selectedParasolId}
                             fiestaItems={config.fiestaItems}
                             selectedFiestaId={config.selectedFiestaId}
-                            panelOpen={panelOpen}
                             onPlaceParasol={handlePlaceParasol}
                             onSelectParasol={handleSelectParasol}
                             onMoveParasol={handleMoveParasol}
@@ -1544,7 +1543,7 @@ export function SimpleSketchEditor({
                         />
                     </div>
 
-                    <div className="flex min-h-11 flex-none items-center gap-4 overflow-x-auto border-t border-panel-border bg-panel-bg px-3 text-xs text-text-muted sm:gap-6 sm:px-5">
+                    <div className="flex min-h-11 flex-none flex-wrap items-center gap-x-2 gap-y-1 border-t border-panel-border bg-panel-bg px-2 py-1 text-xs text-text-muted sm:gap-x-5 sm:px-5">
                         <span className="inline-flex shrink-0 items-center gap-2">
                             <IconRulerMeasure aria-hidden="true" size={17} stroke={1.8} />
                             <span className="hidden sm:inline">Bredd</span>
@@ -1552,7 +1551,7 @@ export function SimpleSketchEditor({
                         </span>
                         <span className="inline-flex shrink-0 items-center gap-2">
                             <IconRulerMeasure aria-hidden="true" className="rotate-90" size={17} stroke={1.8} />
-                            <span className="hidden sm:inline">{config.equalDepth ? 'Djup' : 'Djup vänster/höger'}</span>
+                            <span className="hidden sm:inline">{config.equalDepth ? 'Djup på ritningen' : 'Ritmått vänster/höger'}</span>
                             <b className="tabular-nums text-text">
                                 {config.equalDepth
                                     ? `${layout.edgeSummaries?.left?.effectiveLength ?? config.depth} mm`
@@ -1567,6 +1566,7 @@ export function SimpleSketchEditor({
                         <button
                             type="button"
                             onClick={openMaterialPanel}
+                            aria-label={readinessLabel}
                             className={`ml-auto inline-flex min-h-8 shrink-0 items-center rounded-full border px-2.5 font-semibold transition-colors hover:brightness-110 ${readinessTone === 'success'
                                 ? 'border-success-border bg-success-bg text-success-text'
                                 : readinessTone === 'warning'
@@ -1574,7 +1574,8 @@ export function SimpleSketchEditor({
                                     : 'border-danger-border bg-danger-bg text-danger-text'
                             }`}
                         >
-                            {readinessLabel}
+                            <span className="sm:hidden">{sketchReviewState.healthLabel}</span>
+                            <span className="hidden sm:inline">{readinessLabel}</span>
                         </button>
                     </div>
                 </div>
@@ -1587,7 +1588,13 @@ export function SimpleSketchEditor({
                     onOpenChange={setPanelOpen}
                 >
                     {activePanelTab === 'drawing' ? (
-                        <SketchSetupPanel config={config} onChange={updateConfig} />
+                        <SketchSetupPanel
+                            config={config}
+                            onChange={updateConfig}
+                            edgeSummaries={layout.edgeSummaries}
+                            onSetSectionCount={setSectionCount}
+                            onClearSectionCount={clearSectionCount}
+                        />
                     ) : activePanelTab === 'properties' ? (
                         <SketchInspectorPanel
                             config={config}

@@ -42,6 +42,25 @@ function renderPriceList({ auth = {}, route = '/price-list' } = {}) {
 afterEach(cleanup);
 
 describe('PriceList', () => {
+    it('can collapse the filter controls without losing the selection or changing the quote', () => {
+        const { dispatch } = renderPriceList({ route: '/price-list?line=BaHaMa&q=Jumbrella' });
+        const toggle = screen.getByRole('button', { name: /Filter och växelkurs/ });
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(toggle.textContent).toContain('1');
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: 'Produkter' }));
+        fireEvent.change(screen.getByLabelText('Visningskurs EUR till SEK'), { target: { value: '11' } });
+        fireEvent.click(toggle);
+        expect(toggle.textContent).toContain('2');
+        expect(screen.getByRole('searchbox').value).toBe('Jumbrella');
+        fireEvent.click(screen.getByRole('button', { name: 'Rensa filter' }));
+        expect(screen.getByRole('searchbox').value).toBe('');
+        expect(toggle.textContent).toBe('Filter och växelkurs');
+        expect(screen.getByLabelText('Visningskurs EUR till SEK').value).toBe('11');
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
     it('starts categories collapsed and reveals labeled shape groups when opened', () => {
         renderPriceList({
             route: '/price-list?line=BaHaMa&kind=product&q=Jumbrella'

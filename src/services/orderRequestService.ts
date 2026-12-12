@@ -284,23 +284,24 @@ export function createOrderRequestService(deps: OrderRequestServiceDeps = {}): O
     }
 
     async function getOrderRequestByQuoteVersion({
+        userId,
         quoteId,
         quoteVersion
     }: GetOrderRequestByQuoteVersionInput): Promise<OrderRequestRecord | null> {
-        assertDeps(['db', 'doc', 'getDoc']);
-        if (!quoteId || !quoteVersion) {
+        assertDeps(['db', 'collection', 'getDocs', 'query', 'where']);
+        if (!userId || !quoteId || !quoteVersion) {
             return null;
         }
 
         const requestId = buildOrderRequestId(quoteId, quoteVersion);
-        const ref = makeDoc(dbRef, ORDER_REQUEST_COLLECTION, requestId);
-        const snap = await readDoc(ref);
-
-        if (!snap.exists()) {
-            return null;
-        }
-
-        return normalizeOrderRequestRecord({ id: requestId, data: () => snap.data() }, requestId);
+        const snapshot = await readDocs(makeQuery(
+            makeCollection(dbRef, ORDER_REQUEST_COLLECTION),
+            makeWhere('createdByUid', '==', userId),
+            makeWhere('quoteId', '==', quoteId),
+            makeWhere('quoteVersion', '==', quoteVersion)
+        ));
+        const match = snapshot.docs.find((document) => document.id === requestId);
+        return match ? normalizeOrderRequestRecord(match, requestId) : null;
     }
 
     async function createOrderRequest({

@@ -46,6 +46,11 @@ export function FinalSummaryTable({ isMixedOffer = false, preparedQuote }: Final
 
     const canHideDiscountReferences = preparedQuote.visibility.discountReferenceEligibility === 'eligible-zero';
     const hideZeroDiscount = preparedQuote.visibility.discountReferences === 'hidden-zero';
+    const priceLabel = hideZeroDiscount ? summaryLabels.recommendedPrice : summaryLabels.yourPrice;
+    const rowVat = includesVat ? ` (${summaryLabels.inclVat})` : '';
+    const totalVat = includesVat ? ` (${totalsVatLabel})` : '';
+    const lineTotalLabel = exportLanguage === 'en' ? 'Line total' : 'Radsumma';
+    const discountSek = Math.round(applyVat(totalDiscountSek, includesVat));
 
     const formatSek = (value: number): string => Math.round(value).toLocaleString('sv-SE');
 
@@ -54,7 +59,7 @@ export function FinalSummaryTable({ isMixedOffer = false, preparedQuote }: Final
             {isMixedOffer ? (
                 <h4 className="m-0 text-base font-bold text-text-primary">{summaryLabels.productsHeading}</h4>
             ) : null}
-            <div className={`flex ${canHideDiscountReferences ? 'justify-between' : 'justify-end'} items-center gap-3`}>
+            <div className={`flex flex-wrap ${canHideDiscountReferences ? 'justify-between' : 'justify-end'} items-center gap-3`}>
                 {canHideDiscountReferences && (
                     <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
                         <input
@@ -83,24 +88,19 @@ export function FinalSummaryTable({ isMixedOffer = false, preparedQuote }: Final
                 </label>
             </div>
 
-            <div className="overflow-x-auto bg-panel-bg border border-panel-border rounded-lg shadow-inner w-full">
-                <table className="w-full text-left border-collapse min-w-0">
+            <div className="@container bg-panel-bg border border-panel-border rounded-lg shadow-inner w-full">
+                <table className="w-full text-left border-collapse tabular-nums @max-[37rem]:quote-cards">
                     <thead>
-                        <tr className="bg-black/20 text-[10px] uppercase font-bold text-text-secondary tracking-wider">
-                            <th className="p-4 border-b border-panel-border">{summaryLabels.model}</th>
-                            <th className="p-4 border-b border-panel-border">{summaryLabels.size}</th>
+                        <tr className="border-b border-panel-border bg-surface text-[10px] uppercase font-bold text-text-secondary tracking-wider [&>th]:p-3">
+                            <th>{summaryLabels.model}</th>
+                            <th>{summaryLabels.size}</th>
+                            <th className="text-right">{priceLabel}{rowVat}</th>
+                            <th className="text-center">{summaryLabels.quantity}</th>
                             {!hideZeroDiscount && (
-                                <th className="p-4 border-b border-panel-border text-right whitespace-nowrap">{includesVat ? `${summaryLabels.yourPrice} (${summaryLabels.inclVat})` : summaryLabels.yourPrice}</th>
-                            )}
-                            {hideZeroDiscount && (
-                                <th className="p-4 border-b border-panel-border text-right whitespace-nowrap text-primary">{includesVat ? `${summaryLabels.recommendedPrice} (${summaryLabels.inclVat})` : summaryLabels.recommendedPrice}</th>
-                            )}
-                            <th className="p-4 border-b border-panel-border text-center whitespace-nowrap">{summaryLabels.quantity}</th>
-                            {!hideZeroDiscount && (
-                                <th className="p-4 border-b border-panel-border text-right whitespace-nowrap">{includesVat ? `${summaryLabels.recommendedPrice} (${summaryLabels.inclVat})` : summaryLabels.recommendedPrice}</th>
-                            )}
-                            {!hideZeroDiscount && (
-                                <th className="p-4 border-b border-panel-border text-right whitespace-nowrap">{summaryLabels.discountPct}</th>
+                                <>
+                                    <th className="text-right">{summaryLabels.recommendedPrice}{rowVat}</th>
+                                    <th className="text-right whitespace-nowrap">{summaryLabels.discountPct}</th>
+                                </>
                             )}
                         </tr>
                     </thead>
@@ -112,28 +112,21 @@ export function FinalSummaryTable({ isMixedOffer = false, preparedQuote }: Final
                                     key={`${row.model}-${index}`}
                                     className={`${row.isAddon ? 'text-text-secondary italic bg-black/5' : 'font-medium'} ${row.isCustom ? 'italic text-secondary/80' : ''}`}
                                 >
-                                    <td className={`p-3 text-sm ${row.isAddon ? 'pl-8' : ''}`}>{translateQuoteTotalsRowModel(row, exportLanguage)}</td>
-                                    <td className="p-3 text-sm text-text-secondary">{row.size}</td>
+                                    <td className={`p-3 text-sm wrap-anywhere ${row.isAddon ? 'pl-8' : ''}`}>{translateQuoteTotalsRowModel(row, exportLanguage)}</td>
+                                    <td data-label={summaryLabels.size} className="p-3 text-sm text-text-secondary wrap-anywhere">{row.size || '–'}</td>
+                                    <td data-label={lineTotalLabel + rowVat} className="order-last col-span-full p-3 text-sm text-right text-action-soft-text font-bold">
+                                        {isReq ? summaryLabels.priceUponRequest : `${formatSek(applyVat(hideZeroDiscount ? row.gross : row.net, includesVat))} SEK`}
+                                    </td>
+                                    <td data-label={summaryLabels.quantity} className="p-3 text-sm text-center">{row.qty}</td>
                                     {!hideZeroDiscount && (
-                                        <td className="p-3 text-sm text-right text-primary font-bold whitespace-nowrap">
-                                            {isReq ? summaryLabels.priceUponRequest : `${formatSek(applyVat(row.net, includesVat))} SEK`}
-                                        </td>
-                                    )}
-                                    {hideZeroDiscount && (
-                                        <td className="p-3 text-sm text-right text-primary font-bold whitespace-nowrap">
-                                            {isReq ? summaryLabels.priceUponRequest : `${formatSek(applyVat(row.gross, includesVat))} SEK`}
-                                        </td>
-                                    )}
-                                    <td className="p-3 text-sm text-center whitespace-nowrap">{row.qty}</td>
-                                    {!hideZeroDiscount && (
-                                        <td className="p-3 text-sm text-right text-text-secondary whitespace-nowrap">
-                                            {isReq ? summaryLabels.priceUponRequest : `${formatSek(applyVat(row.gross, includesVat))} SEK`}
-                                        </td>
-                                    )}
-                                    {!hideZeroDiscount && (
-                                        <td className="p-3 text-sm text-right text-danger whitespace-nowrap">
-                                            {isReq ? '-' : `-${row.discountPct}%`}
-                                        </td>
+                                        <>
+                                            <td data-label={summaryLabels.recommendedPrice + rowVat} className="p-3 text-sm text-right text-text-secondary">
+                                                {isReq ? summaryLabels.priceUponRequest : `${formatSek(applyVat(row.gross, includesVat))} SEK`}
+                                            </td>
+                                            <td data-label={summaryLabels.discountPct} className={`p-3 text-sm text-right ${row.discountPct ? 'text-danger-text' : 'text-text-muted'}`}>
+                                                {isReq ? '-' : `${-row.discountPct}%`}
+                                            </td>
+                                        </>
                                     )}
                                 </tr>
                             );
@@ -147,31 +140,31 @@ export function FinalSummaryTable({ isMixedOffer = false, preparedQuote }: Final
                             </tr>
                         )}
                     </tbody>
-                    <tfoot className="bg-black/30 border-t-2 border-panel-border">
-                        <tr>
-                            <td colSpan={2} className="p-4 text-right text-xs uppercase font-bold text-text-secondary">
-                                {isMixedOffer ? summaryLabels.productTotalExVat : summaryLabels.totalExVat}
-                            </td>
-                            <td className="p-4 text-right font-bold text-primary text-3xl whitespace-nowrap">{formatSek(finalTotalSek)} SEK</td>
-                            <td colSpan={2} className="p-4 text-right text-xs uppercase font-bold text-text-secondary whitespace-nowrap">{summaryLabels.gross}{includesVat ? ` (${totalsVatLabel})` : ''}: {formatSek(applyVat(grossTotalSek, includesVat))} SEK</td>
-                            <td className="p-4 text-right text-danger font-bold text-xs">{summaryLabels.totalDiscount}{includesVat ? ` (${totalsVatLabel})` : ''}:<br />-{formatSek(applyVat(totalDiscountSek, includesVat))} SEK</td>
-                        </tr>
-                        {includesVat && (
-                            <>
-                                <tr className="border-t border-panel-border/30">
-                                    <td colSpan={2} className="p-2 text-right text-xs uppercase font-bold text-text-secondary">{summaryLabels.vat25}</td>
-                                    <td className="p-2 text-right font-bold text-text-secondary whitespace-nowrap">{formatSek(vatAmountSek)} SEK</td>
-                                    <td colSpan={hideZeroDiscount ? 1 : 3}></td>
-                                </tr>
-                                <tr className="bg-primary/5">
-                                    <td colSpan={2} className="p-4 text-right text-lg uppercase font-black text-white">{summaryLabels.totalAmountDue} ({totalsVatLabel})</td>
-                                    <td className="p-4 text-right font-black text-2xl text-primary whitespace-nowrap">{formatSek(totalWithVatSek)} SEK</td>
-                                    <td colSpan={hideZeroDiscount ? 1 : 3}></td>
-                                </tr>
-                            </>
-                        )}
-                    </tfoot>
                 </table>
+                <dl className="quote-totals">
+                    {!hideZeroDiscount && (
+                        <>
+                            <div>
+                                <dt>{summaryLabels.gross}{totalVat}:</dt>
+                                <dd>{formatSek(applyVat(grossTotalSek, includesVat))} SEK</dd>
+                            </div>
+                            <div>
+                                <dt>{summaryLabels.totalDiscount}{totalVat}:</dt>
+                                <dd className={discountSek ? 'text-danger-text' : ''}>{formatSek(-discountSek || 0)} SEK</dd>
+                            </div>
+                        </>
+                    )}
+                    <div>
+                        <dt>{isMixedOffer ? summaryLabels.productTotalExVat : summaryLabels.totalExVat}</dt>
+                        <dd>{formatSek(finalTotalSek)} SEK</dd>
+                    </div>
+                    {includesVat && (
+                        <>
+                            <div><dt>{summaryLabels.vat25}</dt><dd>{formatSek(vatAmountSek)} SEK</dd></div>
+                            <div><dt>{summaryLabels.totalAmountDue}{totalVat}</dt><dd>{formatSek(totalWithVatSek)} SEK</dd></div>
+                        </>
+                    )}
+                </dl>
             </div>
             {totals.some((row) => row.priceUponRequest === true) && (
                 <p className="text-xs text-text-secondary italic text-right px-1">

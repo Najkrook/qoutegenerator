@@ -620,8 +620,8 @@ export function PricingTable() {
 
     return (
         <div className="space-y-4">
-            <div className="overflow-x-auto bg-panel-bg border border-panel-border rounded-lg shadow-inner">
-                <table className="w-full text-left border-collapse min-w-[900px]">
+            <div className="@container bg-panel-bg border border-panel-border rounded-lg shadow-inner">
+                <table className="w-full text-left border-collapse tabular-nums @max-[54rem]:quote-cards">
                     <thead>
                         <tr className="bg-black/20 text-[10px] uppercase font-bold text-text-secondary tracking-wider">
                             <th className="p-4 border-b border-panel-border">Modell/Beskrivning</th>
@@ -630,7 +630,7 @@ export function PricingTable() {
                             <th className="p-4 border-b border-panel-border text-center">Antal</th>
                             <th className="p-4 border-b border-panel-border text-right">Rek utpris</th>
                             <th className="p-4 border-b border-panel-border text-center">Rabatt %</th>
-                            <th className="p-4 border-b border-panel-border text-right">Ert pris (SEK)</th>
+                            <th className="p-4 border-b border-panel-border text-right">Radsumma (SEK)</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-panel-border/50">
@@ -664,7 +664,7 @@ export function PricingTable() {
                                     onDrop={draggableSource ? handleDrop(row.source) : undefined}
                                     className={`hover:bg-white/[0.02] transition-colors ${row.isAddon ? 'bg-black/5' : ''} ${row.isCustom ? 'bg-secondary/5' : ''} ${isDraggedRow ? 'opacity-60' : ''}`}
                                 >
-                                    <td className={`p-4 text-sm ${dropIndicatorClass} ${row.isAddon ? 'pl-8 text-text-secondary italic' : 'font-medium'}`}>
+                                    <td className={`p-4 text-sm wrap-anywhere ${dropIndicatorClass} ${row.isAddon ? 'pl-8 text-text-secondary italic' : 'font-medium'}`}>
                                         {draggableSource ? (
                                             <div className="flex items-center gap-3">
                                                 <button
@@ -689,7 +689,7 @@ export function PricingTable() {
                                                         disabled={isRetailer}
                                                         onBlur={() => clearDisplayNameDraft(rowKey)}
                                                         onChange={(event: ChangeEvent<HTMLInputElement>) => handleDisplayNameChange(row, rowKey, event.target.value)}
-                                                        className={`w-full bg-black/20 border border-panel-border rounded p-2 text-sm outline-none focus:border-primary placeholder:text-text-secondary ${
+                                                        className={`min-w-0 w-full bg-input border border-control-border rounded p-2 text-sm outline-none focus:border-primary placeholder:text-text-secondary ${
                                                             row.isAddon ? 'text-text-secondary italic' : 'text-text-primary font-medium'
                                                         } ${isRetailer ? 'opacity-50 cursor-not-allowed' : ''}`}
                                                         aria-label="Redigera radnamn"
@@ -700,30 +700,31 @@ export function PricingTable() {
                                             translateQuoteTotalsRowModel(row, state.exportLanguage)
                                         )}
                                     </td>
-                                    <td className={`p-4 text-sm text-text-secondary ${dropIndicatorClass}`}>{row.size}</td>
-                                    <td className={`p-4 text-sm text-right text-text-secondary ${dropIndicatorClass}`}>
+                                    <td data-label="Storlek" className={`p-4 text-sm text-text-secondary wrap-anywhere ${dropIndicatorClass}`}>{row.size || '–'}</td>
+                                    <td data-label="Pris/enhet" className={`p-4 text-sm text-right text-text-secondary ${dropIndicatorClass}`}>
                                         {isReq ? 'Pris på förfrågan' : formatSek(row.unitPrice)}
                                     </td>
-                                    <td className={`p-4 text-sm text-center font-medium ${dropIndicatorClass}`}>{row.qty}</td>
-                                    <td className={`p-4 text-sm text-right text-text-secondary ${dropIndicatorClass}`}>
+                                    <td data-label="Antal" className={`p-4 text-sm text-center font-medium ${dropIndicatorClass}`}>{row.qty}</td>
+                                    <td data-label="Rek utpris" className={`p-4 text-sm text-right text-text-secondary ${dropIndicatorClass}`}>
                                         {isReq ? 'Pris på förfrågan' : formatSek(row.gross)}
                                     </td>
-                                    <td className={`p-4 text-center ${dropIndicatorClass}`}>
+                                    <td data-label="Rabatt %" className={`p-4 text-center ${dropIndicatorClass}`}>
                                         {isReq ? (
                                             <span className="text-text-secondary italic text-xs">-</span>
                                         ) : (
-                                            <div className="flex flex-col items-center gap-2">
+                                            <div className="flex flex-col items-start gap-2 @min-[54rem]:items-center">
                                                 <input
                                                     type="number"
                                                     step="1"
                                                     min="0"
                                                     max={isRetailer ? retailerDiscountPct : (canViewEverything ? 200 : 100)}
+                                                    aria-label={`Rabatt i procent för ${row.model}, rad ${index + 1}`}
                                                     value={row.discountPct}
                                                     onChange={(event: ChangeEvent<HTMLInputElement>) => handleDiscountChange(row.source, event.target.value)}
-                                                    className={`w-16 text-center bg-black/20 border border-panel-border rounded p-1 text-sm outline-none focus:border-primary ${row.discountPct > 0 ? 'text-primary' : ''}`}
+                                                    className="w-20 max-w-full text-center bg-input border border-control-border rounded p-2 text-sm text-text outline-none focus:border-primary"
                                                 />
                                                 {canViewEverything ? (
-                                                    <label className="flex items-center gap-1.5 whitespace-nowrap text-[10px] font-medium normal-case text-text-secondary">
+                                                    <label className="flex items-center gap-1.5 text-xs font-medium normal-case text-text-secondary">
                                                         <input
                                                             type="checkbox"
                                                             checked={row.discountPct === 200}
@@ -731,7 +732,7 @@ export function PricingTable() {
                                                                 row.source,
                                                                 event.target.checked ? '200' : '0'
                                                             )}
-                                                            className="h-3.5 w-3.5 accent-primary"
+                                                            className="h-4 w-4 shrink-0 accent-primary"
                                                         />
                                                         Sätt som avdrag
                                                     </label>
@@ -739,30 +740,25 @@ export function PricingTable() {
                                             </div>
                                         )}
                                     </td>
-                                    <td className={`p-4 text-sm text-right font-bold text-primary ${dropIndicatorClass}`}>
+                                    <td data-label="Radsumma (SEK)" className={`p-4 text-sm text-right font-bold text-action-soft-text ${dropIndicatorClass}`}>
                                         {isReq ? 'Pris på förfrågan' : formatSek(row.net)}
                                     </td>
                                 </tr>
                             );
                         })}
                     </tbody>
-                    <tfoot className="bg-black/40">
-                        <tr className="border-t-2 border-panel-border">
-                            <td colSpan={4} className="p-4 text-right font-semibold text-text-secondary uppercase text-xs">Summa brutto</td>
-                            <td className="p-4 text-right font-medium text-text-secondary">{formatSek(grossTotalSek)} SEK</td>
-                            <td colSpan={2}></td>
-                        </tr>
-                        <tr>
-                            <td colSpan={4} className="p-4 text-right font-semibold text-text-secondary uppercase text-xs">Total rabatt</td>
-                            <td colSpan={2} className="p-4 text-right font-medium text-danger">-{formatSek(totalDiscountSek)} SEK</td>
-                            <td></td>
-                        </tr>
-                        <tr className="bg-primary/10">
-                            <td colSpan={4} className="p-4 text-right font-bold text-lg uppercase">Totalt att betala (exkl. moms)</td>
-                            <td colSpan={3} className="p-4 text-right font-black text-2xl text-primary">{formatSek(finalTotalSek)} SEK</td>
-                        </tr>
-                    </tfoot>
                 </table>
+                <dl className="quote-totals">
+                    <div><dt>Summa brutto</dt><dd>{formatSek(grossTotalSek)} SEK</dd></div>
+                    <div>
+                        <dt>Total rabatt</dt>
+                        <dd className={totalDiscountSek ? 'text-danger-text' : ''}>{formatSek(-Math.round(totalDiscountSek) || 0)} SEK</dd>
+                    </div>
+                    <div>
+                        <dt>Totalt att betala (exkl. moms)</dt>
+                        <dd>{formatSek(finalTotalSek)} SEK</dd>
+                    </div>
+                </dl>
             </div>
             {hasPriceUponRequest && (
                 <p className="text-xs text-text-secondary italic text-right px-1">

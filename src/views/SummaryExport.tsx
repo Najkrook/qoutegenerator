@@ -88,11 +88,11 @@ function getRetailerOrderRequestStatusClasses(status: string): string {
 }
 
 export function getPdfExportBlockReason(quoteNumber: QuoteState['quoteNumber'] | null | undefined): string | null {
-    if (quoteNumber) {
+    if (quoteNumber?.trim()) {
         return null;
     }
 
-    return 'Offerten saknar offertnummer. Spara offerten f\u00F6r att tilldela ett nummer, eller exportera \u00E4nd\u00E5 utan nummer.';
+    return 'Spara offerten för att få ett offertnummer.';
 }
 
 async function exportExcelWorkbook(prepared: PreparedQuote): Promise<void> {
@@ -174,7 +174,7 @@ export function SummaryExport({
         equivalenceKey: string;
     } | null>(null);
     const exportBlockReason = getPdfExportBlockReason(state.quoteNumber);
-    const hasQuoteNumber = Boolean(String(state.quoteNumber || '').trim());
+    const hasQuoteNumber = exportBlockReason === null;
     const hasSavedRevision = Boolean(
         state.activeQuoteId
         && hasQuoteNumber
@@ -211,6 +211,7 @@ export function SummaryExport({
 
     const canSubmitOrderRequest = Boolean(
         isRetailer
+        && user?.uid
         && hasSavedRevision
     );
 
@@ -272,7 +273,7 @@ export function SummaryExport({
     }, [preparedEquivalenceKey]);
 
     useEffect(() => {
-        if (!canSubmitOrderRequest || !state.activeQuoteId) {
+        if (!canSubmitOrderRequest || !state.activeQuoteId || !user?.uid) {
             setOrderRequest(null);
             setIsLoadingOrderRequest(false);
             setHasJustSubmittedOrderRequest(false);
@@ -285,6 +286,7 @@ export function SummaryExport({
         setIsLoadingOrderRequest(true);
 
         void orderRequestService.getOrderRequestByQuoteVersion({
+            userId: user.uid,
             quoteId: state.activeQuoteId,
             quoteVersion: state.activeQuoteVersion
         }).then((record) => {
@@ -303,7 +305,7 @@ export function SummaryExport({
         return () => {
             cancelled = true;
         };
-    }, [canSubmitOrderRequest, state.activeQuoteId, state.activeQuoteVersion]);
+    }, [canSubmitOrderRequest, state.activeQuoteId, state.activeQuoteVersion, user?.uid]);
 
     useEffect(() => {
         const reopenedQuoteId = reopenedQuoteIdRef.current;
@@ -398,7 +400,7 @@ export function SummaryExport({
                 user,
                 state: preparedQuote.persistenceSnapshot,
                 fileName,
-                missingQuoteNumber: !state.quoteNumber
+                missingQuoteNumber: !hasQuoteNumber
             });
             notifySuccess(`PDF sparad: ${fileName}`);
             return;
@@ -419,7 +421,7 @@ export function SummaryExport({
                 user,
                 state: preparedQuote.persistenceSnapshot,
                 fileName,
-                missingQuoteNumber: !state.quoteNumber
+                missingQuoteNumber: !hasQuoteNumber
             });
             notifySuccess(`PDF nedladdad: ${fileName}`);
         }
@@ -566,7 +568,7 @@ export function SummaryExport({
     };
 
     return (
-        <div className="max-w-[1760px] mx-auto pb-20">
+        <div className="w-full max-w-[1760px] mx-auto pb-20">
             <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_620px] gap-8 items-start">
                 <div>
                     <div className="mb-8">
@@ -576,7 +578,7 @@ export function SummaryExport({
                             description="Granska kunduppgifter och slutgiltiga belopp före export."
                             actions={onBackToSketch ? (
                                 <Button onClick={onBackToSketch}>
-                                    Tillbaka till ritning
+                                    Öppna skiss
                                 </Button>
                             ) : undefined}
                         />
@@ -592,7 +594,7 @@ export function SummaryExport({
                         </section>
 
 
-                        <section className="rounded-panel border border-border bg-surface-raised p-6 shadow-panel">
+                        <section className="min-w-0 rounded-panel border border-border bg-surface-raised p-4 shadow-panel sm:p-6">
                             <h2 className="mb-6 text-lg font-bold text-text">Summering</h2>
                             {hasProducts ? (
                                 <FinalSummaryTable
@@ -609,30 +611,6 @@ export function SummaryExport({
                             ) : null}
                             {hasProducts ? <MarginSummaryPanel summaryData={summaryData} className="mt-6" /> : null}
                             <section className="mt-8 flex flex-col gap-6">
-                                {exportBlockReason && (
-                                    <div className="rounded-panel border border-warning-border bg-warning-bg px-6 py-5 shadow-sm">
-                                        <div className="max-w-3xl">
-                                            <p className="m-0 text-[11px] font-bold uppercase tracking-[0.14em] text-warning-text">
-                                                Åtgärd krävs
-                                            </p>
-                                            <h3 className="m-0 text-base font-bold text-warning-text">Offerten saknar offertnummer</h3>
-                                            <p className="m-0 mt-1 text-sm text-text">{exportBlockReason}</p>
-                                            <p className="m-0 mt-2 text-sm text-text-muted">
-                                                Spara offert är rekommenderat, men du kan fortfarande exportera PDF:n utan nummer.
-                                            </p>
-                                            <Button
-                                                onClick={() => {
-                                                    void handleExportPDF({ allowMissingQuoteNumber: true });
-                                                }}
-                                                disabled={isSavingQuote}
-                                                className="mt-4"
-                                            >
-                                                Exportera PDF utan offertnummer
-                                            </Button>
-                                        </div>
-                                    </div>
-                                )}
-
                                 <div className="@container overflow-hidden rounded-panel border border-border bg-surface">
                                     <div className="grid @2xl:grid-cols-[192px_minmax(0,1fr)]">
                                         <div className="flex items-center justify-center border-b border-border p-4 @2xl:border-r @2xl:border-b-0">
@@ -651,6 +629,9 @@ export function SummaryExport({
                                                     </p>
                                                 )}
                                             </div>
+                                            {exportBlockReason && (
+                                                <p className="mb-3 text-sm text-text-muted">{exportBlockReason}</p>
+                                            )}
                                             <div className="grid grid-cols-1 gap-2 @sm:grid-cols-2 @lg:grid-cols-3">
                                                 {hasQuoteNumber && (
                                                     <Button
@@ -665,10 +646,19 @@ export function SummaryExport({
                                                 <Button
                                                     onClick={() => void handleSaveQuote('quote')}
                                                     disabled={isSavingQuote || repairingCrm}
-                                                    variant={hasUnsavedChanges ? 'warning' : hasQuoteNumber ? 'secondary' : 'primary'}
+                                                    variant={!hasQuoteNumber ? 'primary' : hasUnsavedChanges ? 'warning' : 'secondary'}
                                                 >
                                                     {savingAction === 'quote' ? 'Sparar...' : saveLabel}
                                                 </Button>
+                                                {!hasQuoteNumber && (
+                                                    <Button
+                                                        onClick={() => void handleExportPDF({ allowMissingQuoteNumber: true })}
+                                                        disabled={isSavingQuote}
+                                                        className="@lg:col-span-2"
+                                                    >
+                                                        Exportera PDF utan offertnummer
+                                                    </Button>
+                                                )}
                                                 {state.activeQuoteId && (
                                                     <Button
                                                         onClick={() => void handleSaveQuote('copy')}
@@ -700,12 +690,11 @@ export function SummaryExport({
                                     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                                         <div className="max-w-3xl">
                                             <h2 className="m-0 text-lg font-bold text-text">Skicka orderförfrågan till BRIXX</h2>
-                                            <p className="mt-2 text-sm text-text-secondary">
-                                                När offerten är sparad kan den skickas in som en orderförfrågan för intern hantering hos BRIXX.
-                                            </p>
-                                            {!canSubmitOrderRequest && (
-                                                <p className="mt-3 text-sm text-warning-text">
-                                                    Spara offerten först för att kunna skicka en orderförfrågan.
+                                            {!orderRequest && !isLoadingOrderRequest && (
+                                                <p className="mt-3 text-sm text-text-muted">
+                                                    {canSubmitOrderRequest
+                                                        ? `Förfrågan gäller sparad version ${state.activeQuoteVersion}.${hasUnsavedChanges ? ' Spara en ny version om du vill ta med dina ändringar.' : ''}`
+                                                        : 'Du kan skicka en förfrågan när offerten är sparad.'}
                                                 </p>
                                             )}
                                             {orderRequest && (

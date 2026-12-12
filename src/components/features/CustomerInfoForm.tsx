@@ -31,8 +31,8 @@ export function CustomerInfoForm() {
 
     return (
         <Panel title="Kundinformation" className="mb-6">
-            <div className="grid grid-cols-1 gap-6 p-6 md:grid-cols-3">
-                <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-1 gap-6 p-6 md:grid-cols-3 [&_input]:min-w-0">
+                <div className="grid grid-cols-1 gap-1.5 md:row-span-3 md:grid-rows-subgrid">
                     <label htmlFor="customer-company" className="text-xs font-semibold uppercase text-text-secondary tracking-wider">Företag / organisation *</label>
                     <input
                         id="customer-company"
@@ -47,7 +47,7 @@ export function CustomerInfoForm() {
                     />
                     <span className="text-xs text-text-muted">Krävs för att identifiera och spara offerten.</span>
                 </div>
-                <div className="flex flex-col gap-1.5">
+                <div className="grid grid-cols-1 gap-1.5 md:row-span-3 md:grid-rows-subgrid">
                     <label htmlFor="customer-email" className="text-xs font-semibold uppercase text-text-secondary tracking-wider">E-post (för offert / signering)</label>
                     <input
                         id="customer-email"
@@ -60,7 +60,7 @@ export function CustomerInfoForm() {
                         className="rounded-control border border-control-border bg-input px-3 py-2 text-sm text-text transition-colors placeholder:text-text-muted"
                     />
                 </div>
-                <div className="flex flex-col gap-1.5">
+                <div className="grid grid-cols-1 gap-1.5 md:row-span-3 md:grid-rows-subgrid">
                     <label htmlFor="project-reference" className="text-xs font-semibold uppercase text-text-secondary tracking-wider">Projektreferens</label>
                     <input
                         id="project-reference"

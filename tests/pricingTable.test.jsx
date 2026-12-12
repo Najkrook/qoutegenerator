@@ -66,6 +66,9 @@ describe('PricingTable name editing UX', () => {
         expect(html).toContain('value="BaHaMa Jumbrella"');
         expect(html).toContain('value="Tillval: heater"');
         expect(html).not.toContain('placeholder="BaHaMa Jumbrella"');
+        expect(html).toContain('aria-label="Rabatt i procent för BaHaMa Jumbrella, rad 1"');
+        expect(html).toContain('data-label="Radsumma (SEK)"');
+        expect(html).toContain('>0 SEK</dd>');
     });
 
     it('renders the saved override directly in the input value', () => {

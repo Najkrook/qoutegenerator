@@ -454,27 +454,23 @@ export function RoleNavigation({
                 aria-label="Huvudnavigation"
                 className="hidden border-b border-border lg:block"
             >
-                <div
-                    role="group"
-                    aria-label="Primära funktioner"
-                    className="flex min-w-0 items-center gap-1 px-4 py-2 md:px-5"
-                >
-                    {primaryItems.map((item) => renderItem(item, 'desktop-primary'))}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2">
+                    <div role="group" aria-label="Primära funktioner" className="flex flex-wrap items-center gap-1">
+                        {primaryItems.map((item) => renderItem(item, 'desktop-primary'))}
+                    </div>
+                    {secondaryExternalItems.length > 0 && (
+                        <div role="group" aria-label="Externa verktyg" className="flex flex-wrap items-center gap-1">
+                            {secondaryExternalItems.map((item) => renderItem(item, 'desktop-secondary'))}
+                        </div>
+                    )}
                 </div>
-                {secondaryItems.length > 0 && (
+                {secondaryInlineItems.length > 0 && (
                     <div
                         role="group"
                         aria-label="Övriga funktioner"
-                        className="flex min-w-0 items-center gap-2 border-t border-border/70 bg-surface/50 px-3 py-1.5 xl:px-5"
+                        className="flex flex-wrap items-center gap-1 border-t border-border/70 bg-surface/50 px-3 py-1.5 xl:px-5"
                     >
-                        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-                            {secondaryInlineItems.map((item) => renderItem(item, 'desktop-secondary'))}
-                        </div>
-                        {secondaryExternalItems.length > 0 && (
-                            <div className="flex shrink-0 items-center gap-1 border-l border-border/70 pl-2">
-                                {secondaryExternalItems.map((item) => renderItem(item, 'desktop-secondary'))}
-                            </div>
-                        )}
+                        {secondaryInlineItems.map((item) => renderItem(item, 'desktop-secondary'))}
                     </div>
                 )}
             </nav>

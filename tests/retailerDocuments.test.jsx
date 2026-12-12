@@ -27,6 +27,7 @@ vi.mock('../src/services/notificationService', () => notificationMocks);
 
 import { RetailerDocuments } from '../src/views/RetailerDocuments';
 import { AuthContext } from '../src/store/AuthContext';
+import { getCatalogLineIds } from '../src/data/catalogLookup';
 
 const mountedRoots = [];
 
@@ -142,6 +143,27 @@ afterEach(() => {
 });
 
 describe('RetailerDocuments', () => {
+    it('shows staff the published documents across catalog lines and where to manage them', async () => {
+        const { container } = await renderRetailerDocuments({
+            accessLevel: 'full', canViewEverything: true, isRetailer: false, retailer: null
+        });
+
+        expect(retailerDocumentMocks.getRetailerDocumentsForLines).toHaveBeenCalledWith({ lineIds: getCatalogLineIds() });
+        expect(container.textContent).toContain('Hantera dokumenten under Återförsäljare');
+        expect(container.textContent).toContain('Färgkarta Akryl');
+        expect(container.textContent).not.toContain('återförsäljarkonto');
+    });
+
+    it('does not tell staff to activate a retailer account when no documents are published', async () => {
+        retailerDocumentMocks.getRetailerDocumentsForLines.mockResolvedValueOnce([]);
+        const { container } = await renderRetailerDocuments({
+            accessLevel: 'full', canViewEverything: true, isRetailer: false, retailer: null
+        });
+
+        expect(container.textContent).toContain('Det finns inga publicerade produktdokument ännu.');
+        expect(container.textContent).not.toContain('aktiva produktlinjer');
+    });
+
     it('renders grouped documents for the retailer active product lines only', async () => {
         const { container } = await renderRetailerDocuments();
 
@@ -172,7 +194,7 @@ describe('RetailerDocuments', () => {
         });
 
         expect(retailerDocumentMocks.getRetailerDocumentsForLines).not.toHaveBeenCalled();
-        expect(container.textContent).toContain('Inga produktlinjer är aktiva för ert retailer-konto ännu');
+        expect(container.textContent).toContain('Inga produktlinjer är aktiva för ert återförsäljarkonto ännu');
     });
 
     it('renders an empty state when active product lines have no published documents', async () => {

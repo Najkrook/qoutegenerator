@@ -30,7 +30,11 @@ export function Configuration({ onNext, onPrev, onBackToSketch }: ConfigurationP
             <PageHeader
                 eyebrow="Steg 2 av 4"
                 title="Konfigurera offertinnehåll"
-                description="Anpassa produkter och beskriv eventuella entreprenadarbeten."
+                description={showContractingWork
+                    ? selectedLines.length > 0
+                        ? 'Anpassa produkterna och beskriv entreprenadarbetet.'
+                        : 'Välj tjänster eller lägg till egna arbetspaket.'
+                    : 'Välj produkter, storlekar och antal.'}
             />
 
             <div className="mt-6 space-y-10">
@@ -66,7 +70,7 @@ export function Configuration({ onNext, onPrev, onBackToSketch }: ConfigurationP
 
                 {showContractingWork && <ContractingWorkEditor />}
 
-                {selectedLines.length > 0 && !hasProductSelections && (
+                {selectedLines.length > 0 && !hasSelections && (
                     <Panel>
                         <p className="m-0 p-8 text-center text-sm text-text-muted">
                             Inga produkter är konfigurerade ännu. Lägg till en produkt eller sektion ovan för att fortsätta.
@@ -88,7 +92,7 @@ export function Configuration({ onNext, onPrev, onBackToSketch }: ConfigurationP
                             onClick={onBackToSketch}
                             className="w-full md:w-auto md:justify-self-center"
                         >
-                            Tillbaka till skiss
+                            Öppna skiss
                         </Button>
                     ) : (
                         <div className="hidden md:block" aria-hidden="true" />

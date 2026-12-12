@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import {
     createBrowserRouter,
@@ -286,6 +286,10 @@ function DashboardPage() {
 function useSyncQuoteRouteStep(step: QuoteRouteStepId) {
     const { state, dispatch } = useQuote();
     const stepNumber = getQuoteStepNumber(step);
+
+    useLayoutEffect(() => {
+        if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+    }, [step]);
 
     useEffect(() => {
         if (state.step === stepNumber) {

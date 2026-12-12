@@ -810,7 +810,9 @@ export function Dashboard({
             <PageHeader
                 eyebrow="Din arbetsöversikt"
                 title="Välkommen till Brixx portal"
-                description="Fortsätt med det viktigaste arbetet och följ de senaste händelserna."
+                description={quoteDraftSummary && onContinueQuote
+                    ? 'Fortsätt med ditt utkast, skapa en ny offert eller sök i prislistan.'
+                    : 'Skapa en ny offert eller sök i prislistan.'}
             />
 
             {canStartQuote && (

@@ -75,7 +75,7 @@ interface TouchSinglePanState {
 }
 
 function CanvasIconButton({
-    className = '',
+    className = 'inline-flex',
     disabled,
     icon,
     label,
@@ -94,7 +94,7 @@ function CanvasIconButton({
             title={label}
             onClick={onClick}
             disabled={disabled}
-            className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-control text-text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-35 ${className}`}
+            className={`min-h-9 min-w-9 items-center justify-center rounded-control text-text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-35 ${className}`}
         >
             {icon}
         </button>
@@ -209,7 +209,6 @@ export function SketchCanvas({
     selectedParasolId = null,
     fiestaItems = [],
     selectedFiestaId = null,
-    panelOpen = false,
     hoverPreviewLayout,
     onHoverSuggestion,
     undo,
@@ -1495,6 +1494,7 @@ export function SketchCanvas({
                                 <input
                                     type="number"
                                     autoFocus
+                                    aria-label={dimKey === 'width' ? 'Ange bredd i mm' : 'Ange djup före hörnavdrag i mm'}
                                     value={dimInputValue}
                                     onChange={(e) => setDimInputValue(e.target.value)}
                                     onKeyDown={(e) => {
@@ -1543,7 +1543,7 @@ export function SketchCanvas({
                                 setDimInputValue(String(Math.round(currentValue)));
                             }}
                         >
-                            <title>Klicka för att ändra mått</title>
+                            <title>{dimKey === 'width' ? 'Klicka för att ändra bredd' : `Klicka för att ändra angivet djup (${currentValue} mm före hörnavdrag)`}</title>
                             {text}
                         </text>
                     )}
@@ -1583,7 +1583,7 @@ export function SketchCanvas({
                             text: `${Math.round(leftEffective)} mm`,
                             rotate: -90,
                             dimKey: 'depthLeft',
-                            currentValue: leftEffective
+                            currentValue: currentDepthLeft
                         })}
                     </>
                 )}
@@ -1600,7 +1600,7 @@ export function SketchCanvas({
                             text: `${Math.round(rightEffective)} mm`,
                             rotate: 90,
                             dimKey: 'depthRight',
-                            currentValue: rightEffective
+                            currentValue: currentDepthRight
                         })}
                     </>
                 )}
@@ -2051,15 +2051,11 @@ export function SketchCanvas({
             className="absolute inset-0 overflow-hidden bg-[#0b1220]"
         >
             <div
-                className="pointer-events-none absolute inset-x-2 top-2 z-20 flex items-start justify-between gap-2 sm:inset-x-3 sm:top-3"
+                className="@container pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-wrap items-start justify-between gap-1 sm:inset-x-3 sm:top-3"
                 data-html2canvas-ignore="true"
             >
-                <div
-                    className={`pointer-events-auto flex min-w-0 max-w-[calc(100%-10.5rem)] items-center gap-1 overflow-x-auto rounded-control border border-panel-border bg-panel-bg p-1 sm:max-w-none ${
-                        panelOpen ? 'md:max-w-[calc(100%-35rem)] xl:max-w-none' : ''
-                    }`}
-                >
-                    <div className="flex shrink-0 items-center gap-1">
+                <div className="pointer-events-auto rounded-control border border-panel-border bg-panel-bg p-1">
+                    <div className="flex items-center gap-1 @max-[31rem]:[&_svg]:hidden @max-[22rem]:gap-0 @max-[22rem]:[&_button]:px-1">
                         <button
                             type="button"
                             aria-pressed={activeMode === 'clickitup'}
@@ -2096,17 +2092,13 @@ export function SketchCanvas({
                             <IconToolsKitchen2 aria-hidden="true" size={17} stroke={1.8} />
                             Fiesta
                         </button>
-                        <span className="hidden shrink-0 border-l border-border px-2.5 text-xs font-medium text-text-muted lg:inline">
+                        <span className="hidden border-l border-border px-2.5 text-xs font-medium text-text-muted @min-[42rem]:inline">
                             {activeSelectionLabel}
                         </span>
                     </div>
                 </div>
 
-                <div
-                    className={`pointer-events-auto flex shrink-0 items-center rounded-control border border-panel-border bg-panel-bg p-1 ${
-                        panelOpen ? 'md:mr-[360px] xl:mr-0' : ''
-                    }`}
-                >
+                <div className="pointer-events-auto flex items-center rounded-control border border-panel-border bg-panel-bg p-1">
                     <CanvasIconButton
                         label="Ångra"
                         onClick={undo}
@@ -2119,17 +2111,17 @@ export function SketchCanvas({
                         disabled={!canRedo}
                         icon={<IconArrowForwardUp aria-hidden="true" size={18} stroke={1.8} />}
                     />
-                    <span className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
+                    <span className="mx-1 hidden h-5 w-px bg-border @min-[22rem]:block" aria-hidden="true" />
                     <CanvasIconButton
                         label="Zooma ut"
                         onClick={handleZoomOut}
-                        className="hidden sm:inline-flex"
+                        className="hidden @min-[26rem]:inline-flex"
                         icon={<IconZoomOut aria-hidden="true" size={18} stroke={1.8} />}
                     />
                     <CanvasIconButton
                         label="Zooma in"
                         onClick={handleZoomIn}
-                        className="hidden sm:inline-flex"
+                        className="hidden @min-[26rem]:inline-flex"
                         icon={<IconZoomIn aria-hidden="true" size={18} stroke={1.8} />}
                     />
                     <CanvasIconButton
@@ -2147,7 +2139,7 @@ export function SketchCanvas({
                 {renderSegmentToolbar()}
             </div>
 
-            <div className="absolute inset-0 z-0">
+            <div className="absolute inset-0 top-10 z-0 md:top-0">
                 <svg
                     ref={svgRef}
                     viewBox={viewBox}

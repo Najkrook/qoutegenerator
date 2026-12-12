@@ -94,6 +94,7 @@ export function PriceList() {
     const { state } = useQuote();
     const { isRetailer, retailer } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const [eurToSek, setEurToSek] = useState(() => (
         Number.isFinite(state.exchangeRate) && state.exchangeRate > 0
             ? state.exchangeRate
@@ -126,7 +127,8 @@ export function PriceList() {
     }), [deferredSearch, selectedKind, selectedLineId, visibleEntries]);
     const sections = useMemo(() => groupPriceListEntries(filteredEntries), [filteredEntries]);
     const hasEurPrices = visibleEntries.some((entry) => entry.currency === 'EUR');
-    const hasActiveFilters = selectedLineId !== 'all' || selectedKind !== 'all' || search.length > 0;
+    const filterCount = Number(selectedLineId !== 'all') + Number(selectedKind !== 'all');
+    const hasActiveFilters = filterCount > 0 || search.length > 0;
 
     const updateSearchParam = (key: string, value: string, defaultValue = '') => {
         const nextParams = new URLSearchParams(searchParams);
@@ -147,16 +149,16 @@ export function PriceList() {
     };
 
     return (
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 animate-fade-in">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 animate-fade-in sm:gap-6">
             <PageHeader
                 eyebrow="Försäljning"
                 title="Prislista"
-                description="Sök bland produkter, storlekar och tillbehör utan att skapa eller ändra en offert. Alla priser visas exklusive moms."
+                description="Alla priser visas exklusive moms. Din offert påverkas inte."
             />
 
             <Panel>
-                <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-                    <div>
+                <div className="grid grid-cols-1 gap-3 p-4 sm:gap-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+                    <div className="min-w-0">
                         <label htmlFor="price-list-search" className="mb-2 block text-xs font-semibold uppercase tracking-wide text-text-muted">
                             Sök i prislistan
                         </label>
@@ -172,14 +174,26 @@ export function PriceList() {
                                 type="search"
                                 value={search}
                                 onChange={(event) => updateSearchParam('q', event.target.value)}
-                                placeholder="Sök produkt, modell, storlek eller tillbehör"
+                                placeholder="Produkt, storlek eller tillbehör"
                                 className="min-h-12 w-full rounded-control border border-control-border bg-input py-3 pl-10 pr-4 text-sm text-text outline-none placeholder:text-text-muted focus:border-action focus:ring-2 focus:ring-focus-ring/30"
                             />
                         </div>
                     </div>
 
+                    <Button
+                        size="sm"
+                        className="gap-2 sm:hidden"
+                        aria-expanded={filtersOpen}
+                        aria-controls={hasEurPrices ? 'price-list-rate price-list-filters' : 'price-list-filters'}
+                        onClick={() => setFiltersOpen(!filtersOpen)}
+                    >
+                        {hasEurPrices ? 'Filter och växelkurs' : 'Filter'}
+                        {filterCount > 0 && <span className="rounded-full bg-action-soft px-2 text-action-soft-text">{filterCount}</span>}
+                        <IconChevronDown aria-hidden="true" size={16} className={filtersOpen ? 'rotate-180' : ''} />
+                    </Button>
+
                     {hasEurPrices ? (
-                        <div className="min-w-56">
+                        <div id="price-list-rate" className={filtersOpen ? '' : 'hidden sm:block'}>
                             <label htmlFor="price-list-exchange-rate" className="mb-2 block text-xs font-semibold uppercase tracking-wide text-text-muted">
                                 Visningskurs EUR till SEK
                             </label>
@@ -201,7 +215,7 @@ export function PriceList() {
                     ) : null}
                 </div>
 
-                <div className="border-t border-border px-5 py-4 sm:px-6">
+                <div id="price-list-filters" className={`border-t border-border p-4 sm:block sm:px-6 ${filtersOpen ? '' : 'hidden'}`}>
                     <div className="flex flex-wrap gap-2" aria-label="Filtrera på produktlinje">
                         <Button
                             size="sm"
@@ -240,22 +254,22 @@ export function PriceList() {
                                 {label}
                             </Button>
                         ))}
-                        {hasActiveFilters ? (
-                            <Button size="sm" variant="ghost" onClick={clearFilters}>
-                                Rensa filter
-                            </Button>
-                        ) : null}
                     </div>
                 </div>
             </Panel>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 px-1" aria-live="polite">
-                <p className="m-0 text-sm text-text-muted">
+            <div className="flex flex-wrap items-center gap-2 px-1">
+                <p className="m-0 mr-auto text-sm text-text-muted" aria-live="polite">
                     Visar <strong className="text-text">{filteredEntries.length}</strong> av {visibleEntries.length} priser
                 </p>
                 {isRetailer ? (
                     <StatusChip tone="success">Avtalade priser visas</StatusChip>
                 ) : null}
+                {hasActiveFilters && (
+                    <Button size="sm" variant="ghost" onClick={clearFilters}>
+                        Rensa filter
+                    </Button>
+                )}
             </div>
 
             {visibleLineIds.length === 0 ? (
@@ -269,7 +283,6 @@ export function PriceList() {
                     <div className="p-8 text-center">
                         <h2 className="m-0 text-lg font-semibold text-text">Inga priser matchar sökningen</h2>
                         <p className="mb-5 mt-2 text-sm text-text-muted">Prova ett annat sökord eller rensa filtren.</p>
-                        <Button onClick={clearFilters}>Rensa filter</Button>
                     </div>
                 </Panel>
             ) : (

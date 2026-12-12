@@ -415,7 +415,7 @@ describe('Dashboard role variants', () => {
         expect(screen.queryByRole('button', { name: /Sälj-CRM/i })).toBeNull();
     });
 
-    it('keeps the quote-only workspace unchanged', () => {
+    it('describes the available quote-only actions without promising an activity feed', () => {
         renderDashboard({
             auth: {
                 canViewEverything: false,
@@ -426,6 +426,8 @@ describe('Dashboard role variants', () => {
         });
 
         expect(screen.getByText('Din arbetsöversikt')).toBeTruthy();
+        expect(screen.getByText('Skapa en ny offert eller sök i prislistan.')).toBeTruthy();
+        expect(screen.queryByText(/senaste händelserna/i)).toBeNull();
         expect(screen.getByRole('heading', { name: 'Skapa en offert' })).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Skapa ny offert' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Sälj-CRM/i })).toBeNull();

@@ -550,14 +550,15 @@ describe('UI text smoke', () => {
         expect(html).toContain('Spara offert');
         expect(html).toContain('Offert tema');
         expect(html).toContain('PDF-förhandsvisning');
-        expect(html).toContain('Offerten saknar offertnummer');
+        expect(html).toContain('Spara offerten för att få ett offertnummer.');
         expect(html).toContain('Exportera PDF utan offertnummer');
         expect(html).not.toContain('Skapa PDF');
         expect(html).not.toContain('Exportera Excel');
     });
 
     it('returns a clear save-first message when PDF export is attempted before quote numbering', () => {
-        expect(getPdfExportBlockReason(null)).toBe('Offerten saknar offertnummer. Spara offerten för att tilldela ett nummer, eller exportera ändå utan nummer.');
+        expect(getPdfExportBlockReason(null)).toBe('Spara offerten för att få ett offertnummer.');
+        expect(getPdfExportBlockReason(' ')).toBe(getPdfExportBlockReason(null));
         expect(getPdfExportBlockReason('BRIXX - 260422-101')).toBeNull();
     });
 

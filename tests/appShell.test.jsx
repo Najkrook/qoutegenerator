@@ -111,15 +111,16 @@ describe('AppShell navigation', () => {
         expect(within(adminPrimaryRow).getByRole('link', { name: 'CRM' })).toBeTruthy();
         expect(within(adminSecondaryRow).getByRole('link', { name: 'Lager' })).toBeTruthy();
         expect(within(adminSecondaryRow).getByRole('link', { name: 'Orderförfrågningar' })).toBeTruthy();
-        const masseKladdLink = within(adminSecondaryRow).getByRole('link', { name: 'Masse Kladd' });
+        const externalTools = screen.getByRole('group', { name: 'Externa verktyg' });
+        const masseKladdLink = within(externalTools).getByRole('link', { name: 'Masse Kladd' });
         expect(masseKladdLink.getAttribute('href')).toBe('https://masse-kladd.web.app');
         expect(masseKladdLink.getAttribute('target')).toBe('_blank');
         expect(masseKladdLink.getAttribute('rel')).toBe('noopener noreferrer');
-        const modelViewerLink = within(adminSecondaryRow).getByRole('link', { name: 'PURE modellvisare' });
+        const modelViewerLink = within(externalTools).getByRole('link', { name: 'PURE modellvisare' });
         expect(modelViewerLink.getAttribute('href')).toBe('https://pure-model-viewer-najk.web.app/');
         expect(modelViewerLink.getAttribute('target')).toBe('_blank');
         expect(modelViewerLink.getAttribute('rel')).toBe('noopener noreferrer');
-        const bahamaConfiguratorLink = within(adminSecondaryRow).getByRole('link', { name: 'BaHaMa konfigurator' });
+        const bahamaConfiguratorLink = within(externalTools).getByRole('link', { name: 'BaHaMa konfigurator' });
         expect(bahamaConfiguratorLink.getAttribute('href')).toBe('https://bahama-konfigurator-najk.web.app/');
         expect(bahamaConfiguratorLink.getAttribute('target')).toBe('_blank');
         expect(bahamaConfiguratorLink.getAttribute('rel')).toBe('noopener noreferrer');
@@ -201,7 +202,10 @@ describe('AppShell navigation', () => {
             'Dokument',
             'Aktiviteter',
             'Lagerloggar',
-            'QR-etiketter',
+            'QR-etiketter'
+        ]);
+        const externalTools = screen.getByRole('group', { name: 'Externa verktyg' });
+        expect(within(externalTools).getAllByRole('link').map((item) => item.textContent)).toEqual([
             'Masse Kladd',
             'PURE modellvisare',
             'BaHaMa konfigurator'
@@ -242,6 +246,18 @@ describe('AppShell navigation', () => {
         configurationStep.focus();
         fireEvent.click(configurationStep);
         expect(screen.getByTestId('location').textContent).toBe('/quote/new/product-lines');
+    });
+
+    it('keeps later prerequisites specific to the locked steps once the next step is available', () => {
+        renderHeader({
+            route: '/quote/new/product-lines',
+            state: { ...createInitialQuoteState(), selectedLines: ['BaHaMa'] }
+        });
+        expect(screen.getByRole('link', { name: /Konfiguration/ })).toBeTruthy();
+        const pricing = screen.getByRole('button', { name: /Prissättning/ });
+        const reason = document.getElementById(pricing.getAttribute('aria-describedby'));
+        expect(reason.textContent).toContain('Slutför steg 2');
+        expect(screen.queryByText(/Slutför steg 2/, { selector: 'p' })).toBeNull();
     });
 
     it('preserves CRM context between quote steps but drops it for a global new quote', () => {

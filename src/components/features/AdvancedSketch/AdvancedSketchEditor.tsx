@@ -1084,7 +1084,7 @@ export function AdvancedSketchEditor({ onBack, onExportToQuoteComplete, modeTogg
 
             {/* Stage Action Toolbar */}
             <div className="flex min-h-12 flex-none items-center justify-between gap-2 overflow-x-auto border-b border-panel-border bg-panel-bg px-2 py-1.5 sm:px-3">
-                <div className="flex shrink-0 items-center gap-1 rounded-control border border-control-border bg-surface p-1">
+                <div className="flex shrink-0 items-center gap-1 rounded-control border border-control-border bg-surface p-1 max-[400px]:[&_svg]:hidden max-[400px]:[&_button]:px-2">
                     <button
                         type="button"
                         onClick={() => {
@@ -1433,7 +1433,7 @@ export function AdvancedSketchEditor({ onBack, onExportToQuoteComplete, modeTogg
                         </Stage>
                     </div>
 
-                    <div className="flex min-h-11 flex-none items-center gap-4 overflow-x-auto border-t border-panel-border bg-panel-bg px-3 text-xs text-text-muted sm:gap-6 sm:px-5">
+                    <div className="flex min-h-11 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-t border-panel-border bg-panel-bg px-3 py-1 text-xs text-text-muted lg:gap-x-6 lg:px-5">
                         <span className="inline-flex shrink-0 items-center gap-2">
                             <IconRulerMeasure aria-hidden="true" size={17} stroke={1.8} />
                             <span className="hidden sm:inline">Väggar</span>

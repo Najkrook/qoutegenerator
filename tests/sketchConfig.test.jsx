@@ -1,7 +1,38 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SketchConfig } from '../src/components/features/SketchConfig';
+import { SketchConfig, SketchSetupPanel } from '../src/components/features/SketchConfig';
+import { computeLayout } from '../src/utils/sectionCalculator';
+
+function renderDepthSettings(depthLeft, depthRight, equalDepth) {
+    const config = {
+        width: 8000, depth: Math.max(depthLeft, depthRight), depthLeft, depthRight, equalDepth,
+        includeBack: false, prioMode: 'symmetrical'
+    };
+    const { edgeSummaries } = computeLayout(config);
+    return renderToStaticMarkup(
+        <SketchSetupPanel config={config} onChange={vi.fn()} edgeSummaries={edgeSummaries} />
+    );
+}
+
+describe('Sketch depth measurements', () => {
+    it('shows the shared side adjustment once and keeps the requested depth in the input', () => {
+        const html = renderDepthSettings(4000, 4000, true);
+        expect(html).toMatch(/id="sketch-depth"[^>]+aria-describedby="sketch-depth-adjustment"[^>]+value="4000"/);
+        expect(html.match(/4000 − 20 = 3980 mm/g)).toHaveLength(1);
+        expect(html).toContain('Hörnöverlappet är 100 mm och hörnstolpen bygger 80 mm.');
+    });
+
+    it('explains each enabled side separately without deducting from a zero-depth side', () => {
+        const split = renderDepthSettings(3200, 4000, false);
+        expect(split).toContain('3200 − 20 = 3180 mm');
+        expect(split).toContain('4000 − 20 = 3980 mm');
+        const oneSide = renderDepthSettings(0, 2300, false);
+        expect(oneSide).toContain('2300 − 20 = 2280 mm');
+        expect(oneSide.match(/− 20/g)).toHaveLength(1);
+        expect(renderDepthSettings(0, 0, true)).not.toContain('Hörnöverlappet');
+    });
+});
 
 describe('SketchConfig zero-depth controls', () => {
     it('disables unavailable side controls for a straight 0 mm layout', () => {

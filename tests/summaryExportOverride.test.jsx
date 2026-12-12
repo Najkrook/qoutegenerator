@@ -414,12 +414,14 @@ describe('SummaryExport PDF override', () => {
         });
     });
 
-    it('shows one save action and keeps legacy PDF export inside the warning when quoteNumber is missing', async () => {
+    it('offers saving first and one optional unnumbered PDF alongside it', async () => {
         const { container } = await renderSummaryExport({
             stateOverrides: { quoteNumber: null }
         });
 
-        expect(container.textContent).toContain('Offerten saknar offertnummer');
+        expect(container.textContent).toContain('Spara offerten för att få ett offertnummer.');
+        expect(container.textContent).not.toContain('Åtgärd krävs');
+        expect(findButton(container, 'Spara offert').nextElementSibling).toBe(findButton(container, 'Exportera PDF utan offertnummer'));
         expect(Array.from(container.querySelectorAll('button')).filter((button) => (
             button.textContent?.trim() === 'Spara offert'
         ))).toHaveLength(1);
@@ -644,7 +646,7 @@ describe('SummaryExport PDF override', () => {
         orderRequestState.getOrderRequestByQuoteVersion.mockReturnValueOnce(new Promise(resolve => { finishLookup = resolve; }));
         await rerender({ activeQuoteId: 'copy', quoteNumber: 'BRIXX-2', activeQuoteVersion: 1 });
         expect(container.textContent).not.toContain('Registrerad för version v3.');
-        expect(orderRequestState.getOrderRequestByQuoteVersion).toHaveBeenLastCalledWith({ quoteId: 'copy', quoteVersion: 1 });
+        expect(orderRequestState.getOrderRequestByQuoteVersion).toHaveBeenLastCalledWith({ userId: 'user-1', quoteId: 'copy', quoteVersion: 1 });
         await act(async () => { finishLookup(null); });
         expect(findButton(container, 'Skicka orderförfrågan').disabled).toBe(false);
         expect(orderRequestState.createOrderRequest).not.toHaveBeenCalled();
@@ -870,7 +872,7 @@ describe('SummaryExport PDF override', () => {
         });
 
         expect(findButton(container, 'Skicka orderförfrågan').disabled).toBe(true);
-        expect(container.textContent).toContain('Spara offerten först för att kunna skicka en orderförfrågan.');
+        expect(container.textContent).toContain('Du kan skicka en förfrågan när offerten är sparad.');
     });
 
     it('creates an order request, shows a thank-you panel, and links to sent orders afterwards', async () => {
@@ -895,6 +897,7 @@ describe('SummaryExport PDF override', () => {
             }
         });
 
+        expect(container.textContent).toContain('Förfrågan gäller sparad version 2. Spara en ny version om du vill ta med dina ändringar.');
         await clickButton(container, 'Skicka orderförfrågan');
 
         expect(orderRequestState.createOrderRequest).toHaveBeenCalledTimes(1);

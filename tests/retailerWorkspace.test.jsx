@@ -133,7 +133,8 @@ describe('Retailer workspace', () => {
         expect(html).toContain('12% rabatt');
         expect(html).not.toContain('Ingår inte i ert retailer-avtal.');
         expect(html).not.toContain('Ej tillgänglig');
-        expect(html).toContain('Förhandsvisning: 12% återförsäljarrabatt');
+        expect(html).toContain('Produktlinjen är redan vald. Avtalsrabatten gäller automatiskt.');
+        expect(html).not.toContain('prissteget');
         expect((html.match(/type="radio"/g) || []).length).toBe(1);
         expect(html).not.toContain('disabled=""');
         expect(html).not.toContain('Entreprenadarbete');
@@ -162,6 +163,7 @@ describe('Retailer workspace', () => {
         );
 
         expect(html).toContain('Inga produktlinjer är tillgängliga för ert återförsäljarkonto ännu.');
+        expect(html).not.toContain('Välj en produktlinje');
         expect(html).not.toContain('BaHaMa');
         expect(html).not.toContain('ClickitUp');
         expect(html).toContain('cursor-not-allowed');

@@ -241,7 +241,11 @@ export function SketchReviewPanel({
             <div className="space-y-3">
                 <div className="space-y-1">
                     <h4 className="text-sm font-semibold text-text-primary m-0">Materialförteckning</h4>
-                    <p className="text-xs text-text-secondary m-0">Sammanställningen uppdateras automatiskt när du ändrar ritningen.</p>
+                    <p className="text-xs text-text-secondary m-0">
+                        {canExportToQuote
+                            ? 'Offerten baseras på artiklarna och antalen i listan.'
+                            : 'Sammanställningen uppdateras automatiskt när du ändrar ritningen.'}
+                    </p>
                 </div>
 
                 {reviewState.materialRows.length > 0 ? (

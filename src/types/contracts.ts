@@ -924,6 +924,7 @@ export interface CreateOrderRequestInput {
 }
 
 export interface GetOrderRequestByQuoteVersionInput {
+    userId: string;
     quoteId: string;
     quoteVersion: number;
 }
@@ -1911,7 +1912,6 @@ export interface SketchCanvasProps {
     selectedParasolId?: string | null;
     fiestaItems?: PlacedFiesta[];
     selectedFiestaId?: string | null;
-    panelOpen?: boolean;
     hoverPreviewLayout?: ComputedLayoutResult | null;
     undo?: () => void;
     redo?: () => void;

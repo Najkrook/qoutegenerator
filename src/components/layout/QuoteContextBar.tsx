@@ -33,7 +33,6 @@ export function QuoteContextBar({
 }: QuoteContextBarProps) {
     const location = useLocation();
     const steps = getQuoteStepNavigationItems(state, currentStep, { isRetailer });
-    const firstBlocker = steps.find((step) => step.blocker)?.blocker || null;
     const customerLabel = String(state.customerInfo?.company || '').trim()
         || String(state.customerInfo?.name || '').trim()
         || 'Nytt offertutkast';
@@ -41,24 +40,24 @@ export function QuoteContextBar({
         || String(state.customerInfo?.customerReference || '').trim();
 
     return (
-        <section aria-label="Pågående offert" className="border-b border-border bg-surface px-4 py-4 md:px-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+        <section aria-label="Pågående offert" className="border-b border-border bg-surface p-3 sm:p-4 md:px-5">
+            <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <p className="m-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-secondary">
+                    <p className="m-0 hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-text-secondary sm:block">
                         Pågående offert
                     </p>
-                    <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 sm:mt-1">
                         <h2 className="m-0 truncate text-base font-semibold text-text-primary">
                             {customerLabel}
                         </h2>
                         {reference && (
-                            <span className="text-xs text-text-secondary">Referens: {reference}</span>
+                            <span className="text-xs text-text-secondary wrap-anywhere">Referens: {reference}</span>
                         )}
                         {state.quoteNumber && (
                             <span className="text-xs text-text-secondary">Offert {state.quoteNumber}</span>
                         )}
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <div className="mt-1 flex flex-wrap items-center gap-2 sm:mt-2">
                         <StatusChip tone={state.activeQuoteId ? 'success' : 'neutral'}>
                             {state.activeQuoteId
                                 ? `Sparad version ${Math.max(1, Number(state.activeQuoteVersion) || 1)}`
@@ -70,13 +69,14 @@ export function QuoteContextBar({
                 <Button
                     onClick={onResetQuote}
                     size="sm"
-                    variant="danger"
+                    variant="ghost"
+                    className="shrink-0 hover:text-danger-text"
                 >
                     Rensa utkast
                 </Button>
             </div>
 
-            <ol className="mt-4 grid list-none grid-cols-4 gap-2 p-0" aria-label="Offertsteg">
+            <ol className="mt-2 grid list-none grid-cols-4 gap-2 p-0 sm:mt-4" aria-label="Offertsteg">
                 {steps.map((step) => {
                     const content = (
                         <>
@@ -94,7 +94,7 @@ export function QuoteContextBar({
                             >
                                 {step.number}
                             </span>
-                            <span className="hidden min-w-0 text-left sm:block">
+                            <span className="sr-only min-w-0 text-left sm:not-sr-only">
                                 <span className="block truncate text-xs font-semibold">{step.label}</span>
                                 <span className="block text-[10px] font-medium text-text-secondary">
                                     {step.current
@@ -148,12 +148,6 @@ export function QuoteContextBar({
                     );
                 })}
             </ol>
-
-            {firstBlocker && (
-                <p className="mb-0 mt-2 text-xs text-text-secondary">
-                    {getBlockerText(firstBlocker)}
-                </p>
-            )}
         </section>
     );
 }

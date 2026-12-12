@@ -92,6 +92,17 @@ function createSavedRevisionDocs(
 }
 
 describe('orderRequestService', () => {
+    it('looks up only the signed-in retailer’s request for the exact saved version', async () => {
+        const { service } = buildService();
+        const lookup = { userId: user.uid, quoteId: 'quote_1', quoteVersion: 2 };
+        expect(await service.getOrderRequestByQuoteVersion(lookup)).toBeNull();
+
+        const record = await service.createOrderRequest({ user, retailer, quoteId: 'quote_1', quoteVersion: 2 });
+        expect(await service.getOrderRequestByQuoteVersion(lookup)).toEqual(record);
+        expect(await service.getOrderRequestByQuoteVersion({ ...lookup, userId: 'other' })).toBeNull();
+        expect(await service.getOrderRequestByQuoteVersion({ ...lookup, quoteVersion: 1 })).toBeNull();
+    });
+
     it('creates a deterministic order request snapshot for a saved quote version', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-05-21T08:00:00.000Z'));

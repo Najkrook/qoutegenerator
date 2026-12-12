@@ -69,8 +69,8 @@ vi.mock('../src/components/features/SketchCanvas', () => ({
     }
 }));
 
-vi.mock('../src/components/features/SketchConfig', () => ({
-    SketchSetupPanel: () => <div>Ritningspanel</div>,
+vi.mock('../src/components/features/SketchConfig', async (importOriginal) => ({
+    ...await importOriginal(),
     SketchInspectorPanel: (props) => {
         inspectorState.props = props;
         return <div>Egenskapspanel</div>;
@@ -157,6 +157,21 @@ afterEach(() => {
 });
 
 describe('SimpleSketchEditor workspace', () => {
+    it('keeps entered depth and the drawing measurement in sync after a change or rounding', () => {
+        renderEditor();
+        const depth = screen.getByLabelText('Djup');
+
+        fireEvent.change(depth, { target: { value: '4200' } });
+        fireEvent.blur(depth);
+        expect(screen.getByText('4200 − 20 = 4180 mm')).toBeTruthy();
+        expect(canvasState.props.edgeSummaries.left.effectiveLength).toBe(4180);
+
+        fireEvent.change(depth, { target: { value: '4180' } });
+        fireEvent.blur(depth);
+        expect(depth.value).toBe('4200');
+        expect(canvasState.props.depth).toBe(4200);
+    });
+
     it('opens the 3D prototype from Simple Sketch after flushing autosave', () => {
         const onOpenVisualization = vi.fn();
         renderEditor({ onOpenVisualization });
@@ -212,7 +227,7 @@ describe('SimpleSketchEditor workspace', () => {
         });
 
         expect(activeTabName()).toBe('Ritning');
-        expect(screen.getByText('Ritningspanel')).not.toBeNull();
+        expect(screen.getByLabelText('Bredd')).not.toBeNull();
     });
 
     it('opens Material from the readiness status', () => {

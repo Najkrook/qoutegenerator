@@ -75,11 +75,8 @@ export function ContractingWorkPricing() {
                 </p>
             </div>
 
-            <div
-                className="min-w-0 max-w-full overflow-x-auto rounded-lg border border-panel-border"
-                style={{ contain: 'layout paint' }}
-            >
-                <table className={`w-full border-collapse text-left text-sm ${summary.marginEnabled ? 'min-w-[900px]' : 'min-w-[720px]'}`}>
+            <div className="@container rounded-lg border border-panel-border">
+                <table className="w-full border-collapse text-left text-sm wrap-anywhere @max-[54rem]:quote-cards">
                     <thead className="bg-input-bg text-xs uppercase tracking-wide text-text-secondary">
                         <tr>
                             <th scope="col" className="px-4 py-3 font-bold">{summary.providerName ? 'Tjänst' : 'Arbetspaket'}</th>
@@ -100,20 +97,20 @@ export function ContractingWorkPricing() {
                                     <td className="px-4 py-4 font-semibold text-text-primary">
                                         {row.workPackage || `Arbetspaket ${index + 1}`}
                                     </td>
-                                    <td className="max-w-xl whitespace-pre-wrap px-4 py-4 leading-relaxed text-text-secondary">
+                                    <td data-label="Omfattning" className="col-span-full max-w-xl whitespace-pre-wrap px-4 py-4 leading-relaxed text-text-secondary">
                                         {row.scope || (summary.providerName ? '–' : 'Ingen omfattning angiven')}
                                     </td>
-                                    <td className="px-4 py-4 text-text-secondary">
+                                    <td data-label="Enhet" className="col-span-full px-4 py-4 text-text-secondary">
                                         {row.quantity === undefined ? row.unit || '–' : `${row.quantity} ${row.unit}`}
                                     </td>
-                                    <td className="px-4 py-3 text-right">
+                                    <td data-label="Grundpris exkl. moms" className="col-span-full px-4 py-3 text-right">
                                         {row.unitPriceExVatSek !== undefined ? (
                                             <>
                                                 <span className="block font-bold text-text-primary">{formatSek(row.priceExVatSek)}</span>
                                                 <span className="block text-xs text-text-secondary">{formatSek(row.unitPriceExVatSek)}/st</span>
                                             </>
                                         ) : (
-                                            <div className="ml-auto flex w-[190px] items-center rounded-md border border-panel-border bg-input-bg focus-within:border-primary">
+                                            <div className="flex w-[190px] max-w-full items-center rounded-md border border-panel-border bg-input-bg focus-within:border-primary @min-[54rem]:ml-auto">
                                                 <label htmlFor={priceId} className="sr-only">
                                                     Grundpris exkl. moms för {row.workPackage || `arbetspaket ${index + 1}`}
                                                 </label>
@@ -134,7 +131,7 @@ export function ContractingWorkPricing() {
                                         )}
                                     </td>
                                     {summary.marginEnabled ? (
-                                        <td className="whitespace-nowrap px-4 py-4 text-right font-black text-primary">
+                                        <td data-label="Kundpris exkl. moms" className="col-span-full whitespace-nowrap px-4 py-4 text-right font-black text-action-soft-text">
                                             {formatSek(customerPriceByRowId.get(row.id) ?? 0)}
                                         </td>
                                     ) : null}
@@ -250,7 +247,7 @@ export function ContractingWorkPricing() {
                     </div>
                 </div>
 
-                <dl aria-label="Intern entreprenadsummering" aria-live="polite" className="m-0 overflow-hidden rounded-lg border border-panel-border">
+                <dl aria-label="Intern entreprenadsummering" aria-live="polite" className="m-0 rounded-lg border border-panel-border wrap-anywhere [&>div]:flex-wrap [&>div]:gap-y-1 [&_dd]:ml-auto [&_dd]:whitespace-normal">
                     <div className="flex items-center justify-between gap-4 bg-input-bg px-4 py-3">
                         <dt className="font-bold text-text-primary">Underentreprenörens summa</dt>
                         <dd className="m-0 whitespace-nowrap font-black text-text-primary">{formatSek(summary.costTotalSek)}</dd>

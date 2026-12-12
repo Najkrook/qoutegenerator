@@ -69,4 +69,29 @@ test('creates a quote draft and keeps it after a reload', async ({ page, context
     await expect(summaryRow.getByRole('cell').nth(2)).toHaveText(`${netPrice} SEK`);
     await expect(summaryRow.getByRole('cell').nth(3)).toHaveText('2');
     await expect(summaryRow.getByRole('cell').last()).toHaveText('-10%');
+
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.getByLabel('Visa priser inklusive 25% moms').check();
+    const total = page.locator('.quote-totals dd').last();
+    await expect(total).toHaveText(/\d+ SEK$/);
+    await expectQuoteAmountsToFit(page);
+
+    await page.getByRole('button', { name: 'Ändra priser' }).click();
+    await expect(page).toHaveURL(/\/quote\/new\/pricing$/);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await pricingRow.getByRole('spinbutton', { name: /Rabatt i procent för/ }).fill('15');
+    await expect(pricingRow.getByRole('cell').last()).not.toHaveText(netPrice);
+    await expect(total).toHaveText(`${await pricingRow.getByRole('cell').last().innerText()} SEK`);
+    await expectQuoteAmountsToFit(page);
 });
+
+async function expectQuoteAmountsToFit(page) {
+    const overflow = await page.locator('main table tbody td, .quote-totals dd').evaluateAll((cells) =>
+        cells.filter((cell) => {
+            const rect = cell.getBoundingClientRect();
+            return rect.width === 0 || rect.left < 0 || rect.right > window.innerWidth || cell.scrollWidth > cell.clientWidth;
+        }).map((cell) => cell.textContent)
+    );
+    expect(overflow).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+}
