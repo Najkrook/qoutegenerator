@@ -149,6 +149,44 @@ describe('Offerter redesign', () => {
         expect(mocks.repository.getQuoteRevisions).toHaveBeenCalledTimes(1);
     });
 
+    it.each(['cards', 'table'])('compares saved versions without reopening the quote in %s', async layout => {
+        const rows = [3, 2, 1].map(version => revision({
+            revisionId: 'r' + version, version, summary: { finalTotalSek: version * 100 }
+        }));
+        mocks.repository.getQuoteRevisions.mockResolvedValue(rows);
+        const onOpenQuote = vi.fn();
+        mount({ onOpenQuote });
+        await ready();
+        if (layout === 'table') fireEvent.click(screen.getByRole('button', { name: 'Tabellvy' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Visa revisioner' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Jämför versioner' }));
+        const dialog = screen.getByRole('dialog');
+        expect(dialog.textContent).toContain('+100 kr (+50 %)');
+        expect(dialog.textContent).toContain('saknar sparade produktrader');
+        change('Från version', 'r1');
+        expect(dialog.textContent).toContain('+200 kr (+200 %)');
+        change('Till version', 'r1');
+        expect(screen.getByLabelText('Från version').value).toBe('r3');
+        expect(dialog.textContent).toContain('−200 kr (−66,67 %)');
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(onOpenQuote).not.toHaveBeenCalled();
+        expect(mocks.repository.getQuoteRevisions).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries loading older versions within the same owner and quote', async () => {
+        const rows = [6, 5, 4, 3, 2, 1].map(version => revision({ revisionId: 'r' + version, version }));
+        mocks.repository.getUserQuotes.mockResolvedValue([row('1', { latestVersion: 6 })]);
+        mocks.repository.getQuoteRevisions.mockResolvedValueOnce(rows.slice(0, 5)).mockRejectedValueOnce(new Error()).mockResolvedValue(rows);
+        mount();
+        await ready();
+        fireEvent.click(screen.getByRole('button', { name: 'Visa revisioner' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Jämför versioner' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Försök igen' }));
+        expect((await screen.findByLabelText('Från version')).options.length).toBe(6);
+        expect(mocks.repository.getQuoteRevisions).toHaveBeenLastCalledWith({ userId: 'user-1', quoteId: '1', limit: 0 });
+    });
+
     it('retries revision failures instead of leaving an endless loading message', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         mocks.repository.getQuoteRevisions.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);

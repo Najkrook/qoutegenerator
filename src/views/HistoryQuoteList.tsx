@@ -2,6 +2,7 @@ import React, { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } 
 import { createPortal } from 'react-dom';
 import { IconCopy, IconDotsVertical, IconFileTypePdf, IconHistory, IconLink, IconTool, IconTrash } from '@tabler/icons-react';
 import { PlannerLink } from '../components/features/QuoteAcceptance';
+import { QuoteRevisionComparison } from '../components/features/QuoteRevisionComparison';
 import { Button } from '../components/ui/Button';
 import { normalizeQuoteStatus } from '../services/quoteRepository';
 import type { HistoryQuoteRow, QuoteRevision, QuoteStatus } from '../types/contracts';
@@ -169,10 +170,15 @@ function QuoteActions({ quote, props }: { quote: HistoryQuoteRow; props: History
 }
 
 function RevisionList({ quote, props }: { quote: HistoryQuoteRow; props: HistoryQuoteListProps }) {
+    const [comparing, setComparing] = useState(false);
     const key = historyQuoteKey(quote);
     const revisions = props.revisionCache[key];
     return <section id={`revisions-${key}`} aria-label={`Revisioner för ${historyQuoteTitle(quote)}`} className="border-t border-border pt-4">
-        <h4 className="mb-3 text-xs font-semibold text-text-muted">Revisionshistorik · Senaste 5 versionerna</h4>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold text-text-muted">Revisionshistorik · Senaste 5 versionerna</h4>
+            {revisions?.length > 1 && quote.ownerUid && <Button size="sm" onClick={() => setComparing(true)}>Jämför versioner</Button>}
+        </div>
+        {comparing && revisions && <QuoteRevisionComparison quote={quote} recent={revisions} onClose={() => setComparing(false)} />}
         {props.revisionErrors[key] ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger-text">
             Kunde inte ladda revisioner.<Button size="sm" onClick={() => props.actions.retryRevisions(quote)}>Försök igen</Button>
         </div> : !revisions ? <p role="status" className="text-sm text-text-muted">Laddar revisioner...</p>
