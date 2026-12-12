@@ -342,6 +342,10 @@ select optgroup {
 }
 
 .app-confirm-message {
+  max-height: 45dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
   margin: 0.75rem 0 0;
   color: var(--color-text-secondary);
   font-size: 0.925rem;

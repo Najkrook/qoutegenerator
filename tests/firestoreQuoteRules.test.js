@@ -103,6 +103,7 @@ describeQuoteRules('Quote Save Firestore rules', () => {
             projectId,
             firestore: { rules: fs.readFileSync('firestore.rules', 'utf8') }
         });
+        await testEnv.clearFirestore();
         await testEnv.withSecurityRulesDisabled(async (context) => {
             const db = context.firestore();
             await Promise.all([
@@ -162,6 +163,9 @@ describeQuoteRules('Quote Save Firestore rules', () => {
         await assertSucceeds(setDoc(doc(admin, projectPath), project));
         await assertFails(updateDoc(doc(admin, projectPath), { status: 'invoice' }));
         await assertSucceeds(updateDoc(doc(admin, projectPath), { status: 'invoice', done: true }));
+        await assertFails(updateDoc(doc(admin, projectPath), { status: 'invoiced', done: false }));
+        await assertSucceeds(updateDoc(doc(admin, projectPath), { status: 'invoiced', done: true }));
+        await assertSucceeds(updateDoc(doc(admin, projectPath), { status: 'active', done: false }));
         await assertFails(deleteDoc(doc(admin, projectPath)));
         await assertSucceeds(updateDoc(ref, { status: 'lost', reviewAtMs: 100 }));
         await assertSucceeds(updateDoc(ref, { status: 'archived' }));

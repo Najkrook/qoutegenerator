@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import {
     IconHammer, IconTruck, IconTool, IconMapPin, IconRulerMeasure, IconBuildingWarehouse, IconBriefcase,
     IconCalendarWeek, IconLayoutKanban, IconInbox, IconPlus, IconAdjustmentsHorizontal, IconSearch,
@@ -9,7 +9,7 @@ import type { PlannerGroup, PlannerProject, QuoteMetadata } from '../types/contr
 import { projectStatuses } from '../services/projectPlanning';
 import {
     bookings, CONTRACTOR_OPTIONS, getISOWeekString, getPlannerAssigneeLabel, orderedMoves,
-    PLANNER_ASSIGNEE_OPTIONS, projectTypes, rankOf, shiftWeek, weekRange
+    PLANNER_ASSIGNEE_OPTIONS, projectTypes, rankOf, shiftWeek, weekRange, workTasks
 } from '../services/plannerBoard';
 
 const types = {
@@ -58,7 +58,8 @@ function Card({ project: p, quote, weekly, open, remove, invoice }: Pick<BoardPr
 }) {
     const [Type, color] = types[p.projectType || 'Internt'];
     const warning = needsReview(p, quote);
-    const complete = p.checklist.filter(item => item.done).length;
+    const tasks = workTasks(p.checklist);
+    const complete = tasks.filter(item => item.done).length;
     const owner = getPlannerAssigneeLabel(p.responsible);
     const participants = p.assignees.filter(email => email !== p.responsible);
     return <>
@@ -83,7 +84,7 @@ function Card({ project: p, quote, weekly, open, remove, invoice }: Pick<BoardPr
             {(!weekly || p.date) && <span className="mt-2 flex items-center gap-1"><IconCalendarWeek size={15}/>{p.date || p.week || 'Ej planerad'}</span>}
             <span className={line + ' mt-3 border-t border-border pt-2'}>
                 {p.contractor && <span className="inline-flex gap-1"><IconUsers size={16}/>{p.contractor}</span>}
-                {!!p.checklist.length && <span className="inline-flex gap-1"><IconListCheck size={16}/>{complete}/{p.checklist.length}</span>}
+                {!!tasks.length && <span className="inline-flex gap-1"><IconListCheck size={16}/>{complete}/{tasks.length}</span>}
                 <span className="ml-auto rounded-full bg-action-soft px-2 py-1 font-semibold text-action-soft-text" title={p.assignees.map(getPlannerAssigneeLabel).join(', ')}>
                     {owner || 'Ej tilldelad'}{participants.length ? ' +' + participants.length : ''}
                 </span>
@@ -117,6 +118,16 @@ export function PlannerBoard(props: BoardProps) {
     const columns = weekly ? ['',...weekValues] : Object.keys(choices[group]).filter(value =>
         group !== 'projectType' || value || projects.some(p => !p.projectType));
     const outside = weekly && (count || query) ? visible.filter(p => !columns.includes(p.week)) : [];
+    useLayoutEffect(() => {
+        const container = board.current;
+        if (!container || !query.trim()) return;
+        const column = container.querySelector<HTMLElement>('[data-card]')?.closest<HTMLElement>('[data-column]');
+        if (!column) return;
+        const frame = container.getBoundingClientRect();
+        const match = column.getBoundingClientRect();
+        if (match.left < frame.left || match.right > frame.right) container.scrollLeft += match.left - frame.left;
+    }, [query, filters, group]);
+
     function jump(value: string) {
         navigate(value);
         const el = board.current;

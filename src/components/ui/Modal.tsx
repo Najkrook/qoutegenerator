@@ -49,7 +49,8 @@ export function Modal({
         }
 
         const handleKeyDown = (event: globalThis.KeyboardEvent): void => {
-            const openDialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]');
+            if (document.querySelector('.app-confirm-overlay:not([hidden])')) return;
+            const openDialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]:not(.app-confirm-dialog)');
             if (openDialogs.item(openDialogs.length - 1) !== dialogRef.current) {
                 return;
             }

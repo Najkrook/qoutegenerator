@@ -9,6 +9,7 @@ export const projectStatuses: Record<ProjectStatus, string> = {
     waiting: 'Väntar på material',
     active: 'Pågående',
     invoice: 'Klart för fakturering',
+    invoiced: 'Fakturerat',
     closed: 'Avslutad',
     cancelled: 'Avbruten'
 };
@@ -19,7 +20,7 @@ export function projectStatus(project: Pick<PlannerProject, 'status' | 'done' | 
 }
 
 export function projectComplete(status: ProjectStatus) {
-    return status === 'invoice' || status === 'closed';
+    return status === 'invoice' || status === 'invoiced' || status === 'closed';
 }
 
 export function projectIdFor({ ownerUid, quoteId }: QuoteReference) {

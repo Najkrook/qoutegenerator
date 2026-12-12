@@ -98,6 +98,21 @@ afterEach(() => {
 });
 
 describe('planner assignee modal', () => {
+    it('keeps checked and unchecked invoice history read-only when saving a project', async () => {
+        const checklist = [
+            { text: 'Montera', done: true },
+            { text: 'Fakturerat', done: true },
+            { text: 'Fakturerat', done: false }
+        ];
+        const { container, onSave } = await renderModal({ project: { checklist } });
+        expect(container.textContent).toContain('Checklista · 1/1');
+        expect(container.textContent).toContain('Fakturerat · Markerad');
+        expect(container.textContent).toContain('Fakturerat · Ej markerad');
+        expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+        await click(getByTestId(container, 'planner-assignee-save'));
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ checklist, status: 'scheduled' }));
+    });
+
     it('supports assigning users by click and exposes dialog semantics', async () => {
         const { container, onSave } = await renderModal();
         const dialog = container.querySelector('[role="dialog"]');

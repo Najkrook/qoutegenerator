@@ -368,7 +368,7 @@ export function History({ onBack, onOpenQuote, onStartQuote }: HistoryProps) {
         }
     };
 
-    const handleStatusChange = async (quote: HistoryQuoteRow, nextStatus: string, acceptance?: AcceptedRevision): Promise<void> => {
+    const handleStatusChange = async (quote: HistoryQuoteRow, nextStatus: string, acceptance?: AcceptedRevision, showPlannerAction?: () => void): Promise<void> => {
         if (nextStatus === 'won' && !acceptance) {
             setDecision({ quote, correcting: false });
             return;
@@ -408,7 +408,8 @@ export function History({ onBack, onOpenQuote, onStartQuote }: HistoryProps) {
                 });
             }
             updateQuoteRows(quote, updated);
-            notifySuccess('Status uppdaterad.');
+            if (showPlannerAction) showPlannerAction();
+            else notifySuccess('Status uppdaterad.');
         } catch (updateError) {
             console.error('Failed to update quote status:', updateError);
             notifyError('Kunde inte uppdatera status.');
@@ -663,11 +664,11 @@ export function History({ onBack, onOpenQuote, onStartQuote }: HistoryProps) {
                     }} />}
             {decision && <QuoteAcceptance ownerUid={getQuoteOwnerUid(decision.quote)} quoteId={decision.quote.quoteId}
                 correcting={decision.correcting} onClose={() => setDecision(null)}
-                onConfirm={choice => {
+                onConfirm={(choice, showPlannerAction) => {
                     const { quote, correcting } = decision;
                     setDecision(null);
                     void runAction(quote, async () => {
-                        if (!correcting) return handleStatusChange(quote, 'won', choice);
+                        if (!correcting) return handleStatusChange(quote, 'won', choice, showPlannerAction);
                         if (!canViewEverything) return;
                         const { changeAcceptance } = await import('../services/projectPlanning');
                         const updated = await changeAcceptance({ ownerUid: getQuoteOwnerUid(quote), quoteId: quote.quoteId }, quote.acceptedRevision, choice);

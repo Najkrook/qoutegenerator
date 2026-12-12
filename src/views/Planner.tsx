@@ -46,7 +46,7 @@ import { PlannerBoard, needsReview } from './PlannerBoard';
 import {
     addPlannerAssignee, boardFields, bookingAfterEdit, bookings, changeLead, CONTRACTOR_OPTIONS, dateWeek,
     getISOWeekString, getPlannerAssigneeLabel, moveFields, normalizePlannerAssignees, PLANNER_ASSIGNEE_OPTIONS,
-    PRIORITY_OPTIONS, projectTypes, removePlannerAssignee, templateFor, shiftWeek
+    PRIORITY_OPTIONS, projectTypes, removePlannerAssignee, templateFor, shiftWeek, isInvoiceHistory, workTasks, unfinishedOnCompletion
 } from '../services/plannerBoard';
 
 export { addPlannerAssignee, normalizePlannerAssignees, PLANNER_ASSIGNEE_OPTIONS, removePlannerAssignee };
@@ -177,6 +177,18 @@ type PlanningQuote = QuoteMetadata & QuoteReference;
 
 type BoardChange = { project: PlannerProject; updates: Partial<PlannerProject> };
 
+async function confirmCompletion(project: PlannerProject, updates: Partial<PlannerProject>, creating = false) {
+    const unfinished = unfinishedOnCompletion(project, updates, creating);
+    if (!unfinished.length) return true;
+    return confirmAction({
+        title: 'Projektet har uppgifter kvar',
+        message: [project.title, ...unfinished.map(item => '• ' + item.text), '', 'Vill du ändå byta status till ' + projectStatuses[updates.status] + '?'].join('\n'),
+        cancelText: 'Gå tillbaka',
+        confirmText: 'Fortsätt ändå',
+        tone: 'neutral'
+    });
+}
+
 async function writeChanges(changes: BoardChange[]) {
     await runTransaction(db, async tx => {
         const refs = changes.map(({ project }) => doc(db, PLANNER_COLLECTION_PATH, project.id));
@@ -195,12 +207,17 @@ async function changeProjects(changes: BoardChange[]) {
     await writeChanges(changes);
     const reset = changes.some(({project, updates}) =>
         project.booking === 'confirmed' && updates.booking && updates.booking !== 'confirmed');
+    const dateCleared = changes.some(({project, updates}) => project.date && updates.date === '' && updates.week !== project.week);
     const undo = changes.map(({project, updates}) => ({
         project: normalizePlannerProject({ id: project.id, data: () => ({ ...project, ...updates }) }),
         updates: Object.fromEntries(Object.keys(updates).map(key => [key, project[key]]))
     }));
+    const feedback = [];
+    if (dateCleared) feedback.push('Veckan ändrades och datumet togs bort.');
+    if (reset) feedback.push('Bekräftelsen togs bort.');
+    if (!feedback.length) feedback.push('Projektet uppdaterades.');
     notifyAction({
-        message: changes[0].project.title + (reset ? ' · Bekräftelsen togs bort.' : ' · Projektet uppdaterades.'),
+        message: changes[0].project.title + ' · ' + feedback.join(' '),
         actionLabel: 'Ångra',
         onAction: async () => {
             try {
@@ -356,6 +373,9 @@ export function Planner({ source, onCloseSource }: PlannerProps) {
 
     const handleMove = async (changes: BoardChange[]) => {
         try {
+            for (const { project, updates } of changes) {
+                if (!await confirmCompletion(project, updates)) return;
+            }
             await changeProjects(changes);
         } catch {
             notifyError('Kunde inte uppdatera projektet. Kontrollera de senaste uppgifterna och försök igen.');
@@ -509,27 +529,33 @@ export function ProjectDetailsModal({ project, quote, creating, onClose, onSave 
     const [date, setDate] = useState(project.date || '');
     const [booking, setBooking] = useState<BookingStatus>(project.booking || 'unbooked');
     const [projectType, setType] = useState<PlannerProjectType | ''>(project.projectType ?? (creating ? 'Montage' : ''));
-    const [checklist, setChecklist] = useState(() => project.checklist ?? templateFor(projectType));
+    const history = (project.checklist ?? []).filter(isInvoiceHistory);
+    const [checklist, setChecklist] = useState(() => workTasks(project.checklist ?? templateFor(projectType)));
     const [task, setTask] = useState('');
     const completed = checklist.filter(item => item.done).length;
-    const updatedChecklist = task.trim() ? [...checklist, { text: task.trim(), done: false }] : checklist;
+    const reservedTask = isInvoiceHistory({ text: task });
+    const updatedChecklist = task.trim() && !reservedTask ? [...checklist, { text: task.trim(), done: false }] : checklist;
     const addTask = () => {
+        if (reservedTask) return;
         setChecklist(updatedChecklist);
         setTask('');
     };
     const effectiveBooking = bookingAfterEdit(project, { week, contractor, date, booking });
     const reset = booking === 'confirmed' && effectiveBooking !== booking;
     const invalidWeek = week && (!/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week) || shiftWeek(week, 0) !== week);
+    const [clearedDate, setClearedDate] = useState('');
     const selectWeek = (value: string) => {
-        if (value !== week) setDate('');
+        if (value !== week && date) {
+            setClearedDate(date);
+            setDate('');
+        }
         setWeek(value);
         if (status === 'unscheduled' || status === 'scheduled') setStatus(value ? 'scheduled' : 'unscheduled');
     };
     const selectStatus = (value: ProjectStatus) => {
         setStatus(value);
         if (value === 'unscheduled') {
-            setWeek('');
-            setDate('');
+            selectWeek('');
         }
     };
     const [address, setAddress] = useState(project.address || '');
@@ -544,12 +570,14 @@ export function ProjectDetailsModal({ project, quote, creating, onClose, onSave 
     const handleSave = async () => {
         setSaving(true);
         try {
-            await onSave({
+            const updates: PlannerProjectDetailsPatch = {
                 title: title.trim(), contact, email, week, contractor, priority, status, done: projectComplete(status),
                 address, phone, notes, assignees, responsible, projectType, city, product, date,
-                booking: effectiveBooking, checklist: updatedChecklist,
+                booking: effectiveBooking, checklist: [...updatedChecklist, ...history],
                 ...(reviewed && reviewed === quote?.reviewAtMs ? { reviewedAtMs: reviewed } : {})
-            });
+            };
+            if (!await confirmCompletion({ ...project, title: title.trim() }, updates, creating)) return;
+            await onSave(updates);
             onClose();
         } catch {
             notifyError('Kunde inte spara projektet. Kontrollera uppgifterna och försök igen.');
@@ -606,7 +634,7 @@ export function ProjectDetailsModal({ project, quote, creating, onClose, onSave 
                     </Button>
                     <Button
                         onClick={() => void handleSave()}
-                        disabled={saving || Boolean(invalidWeek) || !title.trim() || (status === 'scheduled' && !week)}
+                        disabled={saving || reservedTask || Boolean(invalidWeek) || !title.trim() || (status === 'scheduled' && !week)}
                         variant="primary"
                         data-testid="planner-assignee-save"
                     >
@@ -620,7 +648,7 @@ export function ProjectDetailsModal({ project, quote, creating, onClose, onSave 
                         <h3 className="font-semibold">Granska bokningen</h3>
                         <p className="my-2">{quote.status === 'lost' ? 'Affären är förlorad.' : 'Offertens status har ändrats.'} Bokningen ligger kvar tills du ändrar den.</p>
                         <div className="flex flex-wrap gap-2">
-                            <Button size="sm" onClick={() => { setReviewed(quote.reviewAtMs); setStatus(projectStatus(project)); setWeek(project.week); setDate(project.date || ''); }}>Behåll bokning</Button>
+                            <Button size="sm" onClick={() => { setReviewed(quote.reviewAtMs); setStatus(projectStatus(project)); setWeek(project.week); setDate(project.date || ''); setClearedDate(''); }}>Behåll bokning</Button>
                             <Button size="sm" onClick={() => { setReviewed(quote.reviewAtMs); selectStatus('unscheduled'); }}>Planera om</Button>
                             <Button size="sm" onClick={() => { setReviewed(quote.reviewAtMs); setStatus('cancelled'); }}>Avbryt projekt</Button>
                         </div>
@@ -644,157 +672,171 @@ export function ProjectDetailsModal({ project, quote, creating, onClose, onSave 
                             </Suspense>}
                         </> : 'Godkänd offert är inte tillgänglig.'}
                     </section>}
-                    <div className="grid min-w-0 items-start gap-5 text-xs font-semibold text-text-muted md:grid-cols-[minmax(0,1fr)_18rem]">
-                        <section className="grid min-w-0 gap-3 sm:grid-cols-2">
-                            <label className="sm:col-span-2">Projektnamn<input className={control} value={title} onChange={event => setTitle(event.target.value)} /></label>
-                            <label>Ort<input className={control} value={city} onChange={e => setCity(e.target.value)}/></label>
-                            <label>Produkt eller uppdrag<input className={control} value={product} onChange={e => setProduct(e.target.value)}/></label>
+                    <section className="grid min-w-0 gap-4 text-xs font-semibold text-text-muted sm:grid-cols-2">
+                        <label className="sm:col-span-2">Projektnamn<input className={control} value={title} onChange={event => setTitle(event.target.value)} /></label>
+                        <label>Ort<input className={control} value={city} onChange={e => setCity(e.target.value)}/></label>
+                        <label>Produkt eller uppdrag<input className={control} value={product} onChange={e => setProduct(e.target.value)}/></label>
+                        <label>Planerad vecka<input className={control} type="week" value={week} onChange={event => selectWeek(event.target.value)} /></label>
+                        <label>Ansvarig<select className={control} value={responsible} onChange={e => {
+                            const next = changeLead({assignees, responsible}, e.target.value);
+                            setLead(next.responsible);
+                            setAssignees(next.assignees);
+                        }}>
+                            <option value="">Ej tilldelad</option>
+                            {PLANNER_ASSIGNEE_OPTIONS.map(o => <option key={o.email} value={o.email}>{o.label}</option>)}
+                        </select></label>
+                        <label>Projekttyp<select className={control} value={projectType} onChange={e => {
+                            const type = e.target.value as PlannerProjectType;
+                            if (!checklist.length || (creating && JSON.stringify(checklist) === JSON.stringify(templateFor(projectType)))) {
+                                setChecklist(templateFor(type));
+                            }
+                            setType(type);
+                        }}>{!projectType && <option value="">Ej angiven</option>}{projectTypes.map(type => <option key={type}>{type}</option>)}</select></label>
+                        <label>Datum (valfritt)<input className={control} type="date" value={date} onChange={e => {
+                            if (e.target.value) selectWeek(dateWeek(e.target.value));
+                            setDate(e.target.value);
+                            setClearedDate('');
+                        }}/></label>
+                        {clearedDate && <p role="status" className="text-warning-text">Datumet {clearedDate} togs bort eftersom veckan ändrades.</p>}
+                        {invalidWeek && <p className="text-warning-text">Ange år och vecka, till exempel 2027-W03.</p>}
+                        {status === 'scheduled' && !week && <p className="text-warning-text">Välj en vecka för det planerade projektet.</p>}
+                        <label>Projektstatus<select className={control} value={status} onChange={event => selectStatus(event.target.value as ProjectStatus)}>
+                            {Object.entries(projectStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                        </select></label>
+                        <label>Bokningsstatus<select className={control} value={effectiveBooking} disabled={!week || reset} onChange={e => setBooking(e.target.value as BookingStatus)}>
+                            {Object.entries(bookings).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+                        </select></label>
+                        {reset && <p role="status" className="text-warning-text">Ändringen tar bort den tidigare bekräftelsen.</p>}
+                    </section>
+                    <details open={!creating} className="rounded-panel border border-border bg-surface p-3">
+                        <summary className="cursor-pointer text-sm font-semibold">Kontaktuppgifter och anteckningar</summary>
+                        <div className="mt-4 grid gap-3 text-xs font-semibold text-text-muted sm:grid-cols-2">
                             <label>Kontaktperson<input className={control} value={contact} onChange={event => setContact(event.target.value)} /></label>
                             <label>Telefon<input type="tel" className={control} value={phone} onChange={e => setPhone(e.target.value)}/></label>
                             <label>E-post<input className={control} type="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
                             <label>Adress<input className={control} value={address} onChange={e => setAddress(e.target.value)}/></label>
                             <label className="sm:col-span-2">Interna anteckningar<textarea rows={2} className={control} value={notes} onChange={e => setNotes(e.target.value)}/></label>
-                            <div className="sm:col-span-2">
-                                <div className="flex items-center justify-between text-sm text-text">
-                                    <span>Checklista · {completed}/{checklist.length}</span>
-                                    {projectType && projectType !== 'Internt' && <Button size="sm" variant="ghost" onClick={() => {
-                                        const added = templateFor(projectType).filter(item => !checklist.some(t => t.text === item.text));
-                                        setChecklist([...checklist, ...added]);
-                                    }}>Fyll på från mall</Button>}
-                                </div>
-                                <progress className="my-2 h-1.5 w-full accent-action" max={checklist.length || 1} value={completed}/>
-                                {checklist.map((item, index) => <div key={index} className="flex items-center justify-between gap-2">
-                                    <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-normal text-text">
-                                        <input type="checkbox" className="size-4 shrink-0 accent-action" checked={item.done} onChange={() =>
-                                            setChecklist(checklist.map((t,i) => i === index ? {...item,done:!item.done} : t))}/>
-                                        <span className={item.done ? 'break-all text-text-muted line-through' : 'break-all'}>{item.text}</span>
-                                    </label>
-                                    <Button size="sm" variant="ghost" aria-label={'Ta bort ' + item.text}
-                                        onClick={() => setChecklist(checklist.filter((_,i) => i !== index))}>×</Button>
-                                </div>)}
-                                <div className="mt-2 flex items-center gap-2">
-                                    <input aria-label="Ny uppgift" className={control} placeholder="Ny uppgift" value={task} onChange={e => setTask(e.target.value)}
-                                        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTask(); } }}/>
-                                    <Button aria-label="Lägg till uppgift" onClick={addTask} disabled={!task.trim()}><IconPlus size={16}/></Button>
-                                </div>
+                        </div>
+                    </details>
+                    <details open={!creating} className="rounded-panel border border-border bg-surface p-3">
+                        <summary className="cursor-pointer text-sm font-semibold">Checklista · {completed}/{checklist.length}</summary>
+                        <div className="mt-3">
+                            <div className="flex items-center justify-end text-sm text-text">
+                                {projectType && projectType !== 'Internt' && <Button size="sm" variant="ghost" onClick={() => {
+                                    const added = templateFor(projectType).filter(item => !checklist.some(t => t.text === item.text));
+                                    setChecklist([...checklist, ...added]);
+                                }}>Fyll på från mall</Button>}
                             </div>
-                        </section>
-                        <section className="grid min-w-0 gap-3 rounded-panel border border-border bg-surface p-3">
-                            <label>Projekttyp<select className={control} value={projectType} onChange={e => {
-                                const type = e.target.value as PlannerProjectType;
-                                if (!checklist.length || (creating && JSON.stringify(checklist) === JSON.stringify(templateFor(projectType)))) {
-                                    setChecklist(templateFor(type));
-                                }
-                                setType(type);
-                            }}>{!projectType && <option value="">Ej angiven</option>}{projectTypes.map(type => <option key={type}>{type}</option>)}</select></label>
-                            <label>Planerad vecka<input className={control} type="week" value={week} onChange={event => selectWeek(event.target.value)} /></label>
-                            <label>Datum (valfritt)<input className={control} type="date" value={date} onChange={e => {
-                                if (e.target.value) selectWeek(dateWeek(e.target.value));
-                                setDate(e.target.value);
-                            }}/></label>
-                            {invalidWeek && <p className="text-warning-text">Ange år och vecka, till exempel 2027-W03.</p>}
-                            {status === 'scheduled' && !week && <p className="text-warning-text">Välj en vecka för det planerade projektet.</p>}
-                            <label>Projektstatus<select className={control} value={status} onChange={event => selectStatus(event.target.value as ProjectStatus)}>
-                                {Object.entries(projectStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                            </select></label>
-                            <label>Bokningsstatus<select className={control} value={effectiveBooking} disabled={!week || reset} onChange={e => setBooking(e.target.value as BookingStatus)}>
-                                {Object.entries(bookings).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-                            </select></label>
-                            {reset && <p role="status" className="text-warning-text">Ändringen tar bort den tidigare bekräftelsen.</p>}
+                            <progress className="my-2 h-1.5 w-full accent-action" max={checklist.length || 1} value={completed}/>
+                            {checklist.map((item, index) => <div key={index} className="flex items-center justify-between gap-2">
+                                <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-normal text-text">
+                                    <input type="checkbox" className="size-4 shrink-0 accent-action" checked={item.done} onChange={() =>
+                                        setChecklist(checklist.map((t,i) => i === index ? {...item,done:!item.done} : t))}/>
+                                    <span className={item.done ? 'break-all text-text-muted line-through' : 'break-all'}>{item.text}</span>
+                                </label>
+                                <Button size="sm" variant="ghost" aria-label={'Ta bort ' + item.text}
+                                    onClick={() => setChecklist(checklist.filter((_,i) => i !== index))}>×</Button>
+                            </div>)}
+                            <div className="mt-2 flex items-center gap-2">
+                                <input aria-label="Ny uppgift" className={control} placeholder="Ny uppgift" value={task} onChange={e => setTask(e.target.value)}
+                                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTask(); } }}/>
+                                <Button aria-label="Lägg till uppgift" onClick={addTask} disabled={!task.trim() || reservedTask}><IconPlus size={16}/></Button>
+                            </div>
+                            {reservedTask && <p role="alert">Använd projektstatusen Fakturerat för att registrera fakturering.</p>}
+                            {history.map((item, index) => <p key={index} className="mt-3 text-xs text-text-muted">
+                                Tidigare checklista · Fakturerat · {item.done ? 'Markerad' : 'Ej markerad'}
+                            </p>)}
+                        </div>
+                    </details>
+                    <details open={!creating} className="rounded-panel border border-border bg-surface p-3">
+                        <summary className="cursor-pointer text-sm font-semibold">Etablerare, prioritet och medverkande</summary>
+                        <div className="my-4 grid gap-3 text-xs font-semibold text-text-muted sm:grid-cols-2">
                             <label>Etablerare<select className={control} value={contractor} onChange={event => setContractor(normalizePlannerContractor(event.target.value))}>
                                 {CONTRACTOR_OPTIONS.map(option => <option key={option} value={option}>{option || 'Ingen etablerare'}</option>)}
-                            </select></label>
-                            <label>Ansvarig<select className={control} value={responsible} onChange={e => {
-                                const next = changeLead({assignees, responsible}, e.target.value);
-                                setLead(next.responsible);
-                                setAssignees(next.assignees);
-                            }}>
-                                <option value="">Ej tilldelad</option>
-                                {PLANNER_ASSIGNEE_OPTIONS.map(o => <option key={o.email} value={o.email}>{o.label}</option>)}
                             </select></label>
                             <label>Prioritet<select className={control} value={priority} onChange={event => setPriority(normalizePlannerPriority(event.target.value))}>
                                 {PRIORITY_OPTIONS.map(option => <option key={option}>{option}</option>)}
                             </select></label>
-                        </section>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                        <p id="planner-assignee-pool-label" className="m-0 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                            {'Tillg\u00E4ngliga anv\u00E4ndare'}
-                        </p>
-                        <p className="m-0 text-xs text-text-muted">
-                            Klicka för att tilldela eller ta bort. Du kan även dra en användare till listan.
-                        </p>
-                        <div
-                            role="group"
-                            aria-labelledby="planner-assignee-pool-label"
-                            className="flex flex-wrap gap-2"
-                            data-testid="planner-assignee-pool"
-                        >
-                            {PLANNER_ASSIGNEE_OPTIONS.map((option) => {
-                                const isAssigned = assignees.includes(option.email);
-
-                                return (
-                                    <button
-                                        key={option.email}
-                                        type="button"
-                                        draggable
-                                        aria-label={`${isAssigned ? 'Ta bort' : 'Tilldela'} ${option.label}`}
-                                        aria-pressed={isAssigned}
-                                        onClick={() => toggleAssignee(option.email)}
-                                        onDragStart={(event) => handleAssigneeDragStart(event, option.email)}
-                                        className={`rounded-full border px-3 py-2 text-left transition-colors ${isAssigned ? 'border-action bg-action-soft text-action-soft-text' : 'border-control-border bg-surface-raised text-text hover:border-action/50 hover:bg-surface-hover'}`}
-                                        title={option.email}
-                                        data-testid={`planner-assignee-option-${option.email}`}
-                                    >
-                                        <span className="block text-xs font-semibold">{option.label}</span>
-                                        <span className="block text-[11px] text-text-secondary">{option.email}</span>
-                                    </button>
-                                );
-                            })}
                         </div>
-                    </div>
+                        <div className="mt-4 flex flex-col gap-2">
+                            <p id="planner-assignee-pool-label" className="m-0 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                                {'Tillg\u00E4ngliga anv\u00E4ndare'}
+                            </p>
+                            <p className="m-0 text-xs text-text-muted">
+                                Klicka för att tilldela eller ta bort. Du kan även dra en användare till listan.
+                            </p>
+                            <div
+                                role="group"
+                                aria-labelledby="planner-assignee-pool-label"
+                                className="flex flex-wrap gap-2"
+                                data-testid="planner-assignee-pool"
+                            >
+                                {PLANNER_ASSIGNEE_OPTIONS.map((option) => {
+                                    const isAssigned = assignees.includes(option.email);
 
-                    <div className="flex flex-col gap-2">
-                        <p id="planner-assignee-selected-label" className="m-0 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                            Ansvarig och medverkande
-                        </p>
-                        <div
-                            role="group"
-                            aria-labelledby="planner-assignee-selected-label"
-                            onDragOver={handleAssigneeDragOver}
-                            onDragLeave={handleAssigneeDragLeave}
-                            onDrop={handleAssigneeDrop}
-                            className={`min-h-14 rounded-panel border border-dashed p-3 transition-colors ${isAssigneeDragOver ? 'border-action bg-action-soft' : 'border-border bg-surface'}`}
-                            data-testid="planner-assignee-dropzone"
-                        >
-                            {assignees.length > 0 ? (
-                                <div className="flex flex-wrap gap-2">
-                                    {assignees.map((assignee) => (
-                                        <span
-                                            key={assignee}
-                                            className="inline-flex items-center gap-2 rounded-full border border-action/35 bg-action-soft px-3 py-1 text-xs font-semibold text-action-soft-text"
-                                            title={assignee}
+                                    return (
+                                        <button
+                                            key={option.email}
+                                            type="button"
+                                            draggable
+                                            aria-label={`${isAssigned ? 'Ta bort' : 'Tilldela'} ${option.label}`}
+                                            aria-pressed={isAssigned}
+                                            onClick={() => toggleAssignee(option.email)}
+                                            onDragStart={(event) => handleAssigneeDragStart(event, option.email)}
+                                            className={`rounded-full border px-3 py-2 text-left transition-colors ${isAssigned ? 'border-action bg-action-soft text-action-soft-text' : 'border-control-border bg-surface-raised text-text hover:border-action/50 hover:bg-surface-hover'}`}
+                                            title={option.email}
+                                            data-testid={`planner-assignee-option-${option.email}`}
                                         >
-                                            <span>{getPlannerAssigneeLabel(assignee)}{responsible === assignee && ' · Ansvarig'}</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => setAssignees((current) => removePlannerAssignee(current, assignee))}
-                                                className="cursor-pointer rounded px-1 py-0.5 text-action-soft-text underline-offset-2 hover:underline"
-                                                aria-label={`Ta bort ${assignee}`}
-                                                data-testid={`planner-assignee-remove-${assignee}`}
-                                            >
-                                                Ta bort
-                                            </button>
-                                        </span>
-                                    ))}
-                                </div>
-                            ) : (
-                                <p className="m-0 text-sm text-text-muted">
-                                    Välj en användare ovan eller dra hit för att tilldela.
-                                </p>
-                            )}
+                                            <span className="block text-xs font-semibold">{option.label}</span>
+                                            <span className="block text-[11px] text-text-secondary">{option.email}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
                         </div>
-                    </div>
+
+                        <div className="mt-4 flex flex-col gap-2">
+                            <p id="planner-assignee-selected-label" className="m-0 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                                Ansvarig och medverkande
+                            </p>
+                            <div
+                                role="group"
+                                aria-labelledby="planner-assignee-selected-label"
+                                onDragOver={handleAssigneeDragOver}
+                                onDragLeave={handleAssigneeDragLeave}
+                                onDrop={handleAssigneeDrop}
+                                className={`min-h-14 rounded-panel border border-dashed p-3 transition-colors ${isAssigneeDragOver ? 'border-action bg-action-soft' : 'border-border bg-surface'}`}
+                                data-testid="planner-assignee-dropzone"
+                            >
+                                {assignees.length > 0 ? (
+                                    <div className="flex flex-wrap gap-2">
+                                        {assignees.map((assignee) => (
+                                            <span
+                                                key={assignee}
+                                                className="inline-flex items-center gap-2 rounded-full border border-action/35 bg-action-soft px-3 py-1 text-xs font-semibold text-action-soft-text"
+                                                title={assignee}
+                                            >
+                                                <span>{getPlannerAssigneeLabel(assignee)}{responsible === assignee && ' · Ansvarig'}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAssignees((current) => removePlannerAssignee(current, assignee))}
+                                                    className="cursor-pointer rounded px-1 py-0.5 text-action-soft-text underline-offset-2 hover:underline"
+                                                    aria-label={`Ta bort ${assignee}`}
+                                                    data-testid={`planner-assignee-remove-${assignee}`}
+                                                >
+                                                    Ta bort
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="m-0 text-sm text-text-muted">
+                                        Välj en användare ovan eller dra hit för att tilldela.
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                    </details>
 
                     {project.createdBy && <p className="text-xs text-text-muted">Skapad av {project.createdBy}</p>}
                 </div>

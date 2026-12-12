@@ -54,7 +54,7 @@ export function getISOWeekString(date = new Date()): string {
 
 
 const templates: Record<PlannerProjectType, string[]> = {
-    Montage: ['Mått verifierade', 'Etablerare bokad', 'Material beställt', 'Leverans bekräftad', 'Montage genomfört', 'Fakturerat'],
+    Montage: ['Mått verifierade', 'Etablerare bokad', 'Material beställt', 'Leverans bekräftad', 'Montage genomfört'],
     Leverans: ['Material tillgängligt', 'Varor packade', 'Transport bokad', 'Kund informerad', 'Levererat'],
     Service: ['Kund kontaktad', 'Fel identifierat', 'Reservdelar beställda', 'Service genomförd'],
     Platsbesök: ['Tid bokad', 'Underlag förberett', 'Besök genomfört', 'Kund kontaktad efter besöket'],
@@ -67,6 +67,19 @@ export const projectTypes = Object.keys(templates) as PlannerProjectType[];
 export const bookings: Record<BookingStatus, string> = {
     unbooked: 'Ej bokad', tentative: 'Preliminär', confirmed: 'Bekräftad'
 };
+
+export function isInvoiceHistory(item: { text: string }) {
+    return item.text.trim().toLowerCase() === 'fakturerat';
+}
+
+export function workTasks(checklist: PlannerProject['checklist'] = []) {
+    return checklist.filter(item => !isInvoiceHistory(item));
+}
+
+export function unfinishedOnCompletion(project: PlannerProject, updates: Partial<PlannerProject>, creating = false) {
+    if (!updates.status || !projectComplete(updates.status) || (!creating && projectComplete(project.status))) return [];
+    return workTasks(updates.checklist ?? project.checklist).filter(item => !item.done);
+}
 
 export function templateFor(type: PlannerProjectType | '') {
     if (!type) return [];

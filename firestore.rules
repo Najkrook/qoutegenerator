@@ -812,8 +812,8 @@ service cloud.firestore {
     function validPlannerStatus(data) {
       let status = data.get('status', null);
       return validBoardFields(data) && (status == null || (
-        status in ['unscheduled','scheduled','waiting','active','invoice','closed','cancelled']
-        && data.done == (status in ['invoice','closed'])
+        status in ['unscheduled','scheduled','waiting','active','invoice','invoiced','closed','cancelled']
+        && data.done == (status in ['invoice','invoiced','closed'])
         && data.week is string
         && (data.week == '' || data.week.matches('[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])'))
         && (status != 'scheduled' || data.week != '')

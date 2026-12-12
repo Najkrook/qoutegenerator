@@ -1529,7 +1529,7 @@ export type PlannerContractor = '' | 'Stabil' | 'Tavi';
 
 export type PlannerPriority = 'Låg' | 'Normal' | 'Hög';
 
-export type ProjectStatus = 'unscheduled' | 'scheduled' | 'waiting' | 'active' | 'invoice' | 'closed' | 'cancelled';
+export type ProjectStatus = 'unscheduled' | 'scheduled' | 'waiting' | 'active' | 'invoice' | 'invoiced' | 'closed' | 'cancelled';
 
 export interface PlannerProject extends PlannerBoardFields {
     sourceQuote?: QuoteReference;

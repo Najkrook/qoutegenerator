@@ -173,7 +173,7 @@ function CrmDealDetailView({ dealId }: { dealId: string }) {
         }
     };
 
-    const handleStageChange = async (stage: CrmDealStage, reason?: string, acceptance?: AcceptedRevision): Promise<void> => {
+    const handleStageChange = async (stage: CrmDealStage, reason?: string, acceptance?: AcceptedRevision, showPlannerAction?: () => void): Promise<void> => {
         if (!data.deal || changingStage || stage === data.deal.stage) return;
         if (stage === 'won' && data.deal.quoteId && !acceptance) {
             setAccepting(true);
@@ -199,7 +199,8 @@ function CrmDealDetailView({ dealId }: { dealId: string }) {
             updateData((current) => ({ ...current, deal: updatedDeal }));
             setLostReasonOpen(false);
             setLostReason('');
-            notifySuccess(`Affärens fas ändrades till ${CRM_STAGE_LABELS[updatedDeal.stage]}.`);
+            if (showPlannerAction) showPlannerAction();
+            else notifySuccess(`Affärens fas ändrades till ${CRM_STAGE_LABELS[updatedDeal.stage]}.`);
         } catch (stageError) {
             console.error('Failed to change CRM deal stage:', stageError);
             setMutationError('Kunde inte ändra affärens fas.');
@@ -484,9 +485,9 @@ function CrmDealDetailView({ dealId }: { dealId: string }) {
             </CrmModal>
             {accepting && data.deal && <QuoteAcceptance ownerUid={data.deal.quoteOwnerUid} quoteId={data.deal.quoteId}
                 onClose={() => setAccepting(false)}
-                onConfirm={choice => {
+                onConfirm={(choice, showPlannerAction) => {
                     setAccepting(false);
-                    void handleStageChange('won', undefined, choice);
+                    void handleStageChange('won', undefined, choice, showPlannerAction);
                 }} />}
         </CrmShell>
     );

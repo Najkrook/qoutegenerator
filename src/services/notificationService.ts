@@ -269,7 +269,7 @@ function ActionNotificationToast({
         React.createElement(
             'p',
             {
-                className: 'm-0 max-w-[240px] truncate text-sm font-medium'
+                className: 'm-0 min-w-0 max-w-[240px] text-sm font-medium [overflow-wrap:anywhere]'
             },
             message
         ),

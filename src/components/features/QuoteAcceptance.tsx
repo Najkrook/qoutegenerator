@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../store/AuthContext';
+import { notifyAction } from '../../services/notificationService';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { buildPlannerQuotePath } from '../../navigation/routes';
@@ -7,7 +9,7 @@ import type { AcceptedRevision, QuoteReference, QuoteRevision } from '../../type
 
 interface Props extends QuoteReference {
     onClose: () => void;
-    onConfirm: (choice: AcceptedRevision) => void;
+    onConfirm: (choice: AcceptedRevision, showPlannerAction?: () => void) => void;
     correcting?: boolean;
     historical?: boolean;
 }
@@ -18,11 +20,21 @@ export function PlannerLink({ quoteId, ownerUid }: QuoteReference) {
 }
 
 export function QuoteAcceptance({ ownerUid, quoteId, onConfirm, onClose, correcting, historical }: Props) {
+    const navigate = useNavigate();
+    const { canViewEverything } = useAuth();
+    const [label, setLabel] = useState('');
+    const [internal, setInternal] = useState(false);
+    const showPlannerAction = canViewEverything && internal && !historical && !correcting ? () => {
+        notifyAction({
+            message: 'Offerten är vunnen. ' + label,
+            actionLabel: 'Öppna i planeringen',
+            onAction: () => { navigate(buildPlannerQuotePath({ ownerUid, quoteId })); }
+        });
+    } : undefined;
     const [revisions, setRevisions] = useState<QuoteRevision[]>([]);
     const [accepted, setAccepted] = useState<AcceptedRevision>();
     const [selected, setSelected] = useState('');
     const [error, setError] = useState('');
-    const [label, setLabel] = useState('');
     useEffect(() => {
         let active = true;
         const load = async () => {
@@ -36,6 +48,7 @@ export function QuoteAcceptance({ ownerUid, quoteId, onConfirm, onClose, correct
             if (!latest || !rows.length) throw new Error();
             const { metadata } = latest;
             setLabel([metadata.quoteNumber, metadata.company || metadata.customerName, metadata.reference].filter(Boolean).join(' · '));
+            setInternal(metadata.confirmedInternal === true);
             setAccepted(metadata.acceptedRevision);
             setRevisions(rows);
             setSelected(metadata.acceptedRevision?.revisionId || (historical ? '' : rows[0].revisionId));
@@ -58,7 +71,7 @@ export function QuoteAcceptance({ ownerUid, quoteId, onConfirm, onClose, correct
         footer={<div className="flex flex-wrap justify-end gap-3">
             <Button onClick={onClose}>Avbryt</Button>
             <Button variant="primary" disabled={!current || (correcting && selected === accepted?.revisionId)}
-                onClick={() => current && onConfirm({ revisionId: current.revisionId, version: current.version })}>
+                onClick={() => current && onConfirm({ revisionId: current.revisionId, version: current.version }, showPlannerAction)}>
                 {correcting ? 'Bekräfta ändring' : 'Bekräfta version'}
             </Button>
         </div>}>

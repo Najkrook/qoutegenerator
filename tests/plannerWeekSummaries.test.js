@@ -34,11 +34,11 @@ describe('planner week summaries', () => {
     });
 
     it('keeps unscheduled work outside weeks and shows cancelled weeks without counting cancellations', () => {
-        const rows = ['invoice', 'closed', 'cancelled'].map(status => createPlannerProject({ status }));
+        const rows = ['invoice', 'invoiced', 'closed', 'cancelled'].map(status => createPlannerProject({ status }));
         rows.push(createPlannerProject({ week: '', status: 'waiting' }));
         rows.push(createPlannerProject({ week: '2025-W50', status: 'cancelled' }));
         const summaries = buildPlannerWeekSummaries(rows, new Date('2026-04-22T12:00:00Z'));
-        expect(summaries.find(s => s.week === '2026-W17')).toMatchObject({ doneCount: 2, totalCount: 2, completionRatio: 1 });
+        expect(summaries.find(s => s.week === '2026-W17')).toMatchObject({ doneCount: 3, totalCount: 3, completionRatio: 1 });
         expect(summaries.find(s => s.week === '2025-W50')).toMatchObject({ totalCount: 0 });
         expect(summaries.some(s => !s.week)).toBe(false);
         expect(projectStatus({ done: true })).toBe('closed');

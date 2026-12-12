@@ -200,7 +200,7 @@ export function CrmPipelinePage() {
         }
     };
 
-    const changeStage = async (deal: CrmDeal, stage: CrmDealStage, reason?: string, acceptance?: AcceptedRevision): Promise<void> => {
+    const changeStage = async (deal: CrmDeal, stage: CrmDealStage, reason?: string, acceptance?: AcceptedRevision, showPlannerAction?: () => void): Promise<void> => {
         if (stage === deal.stage) return;
         if (stage === 'won' && deal.quoteId && !acceptance) {
             setWinningDeal(deal);
@@ -224,6 +224,7 @@ export function CrmPipelinePage() {
             });
             setLostDeal(null);
             setLostReason('');
+            showPlannerAction?.();
             reload();
         } catch (stageError) {
             console.error('Failed to change CRM deal stage:', stageError);
@@ -376,9 +377,9 @@ export function CrmPipelinePage() {
             </CrmModal>
             {winningDeal && <QuoteAcceptance ownerUid={winningDeal.quoteOwnerUid} quoteId={winningDeal.quoteId}
                 onClose={() => setWinningDeal(null)}
-                onConfirm={choice => {
+                onConfirm={(choice, showPlannerAction) => {
                     setWinningDeal(null);
-                    void changeStage(winningDeal, 'won', undefined, choice);
+                    void changeStage(winningDeal, 'won', undefined, choice, showPlannerAction);
                 }} />}
         </CrmShell>
     );

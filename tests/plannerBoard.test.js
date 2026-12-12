@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    boardFields, bookingAfterEdit, dateWeek, moveFields, orderedMoves, shiftWeek, templateFor
+    boardFields, bookingAfterEdit, dateWeek, moveFields, orderedMoves, shiftWeek, templateFor, workTasks, unfinishedOnCompletion
 } from '../src/services/plannerBoard';
 
 const johan = 'johan@brixx.se';
@@ -47,6 +47,23 @@ describe('Planner board', () => {
         expect(changes.map(c => c.project.id)).toEqual(['b','a','c']);
         expect(changes.map(c => c.updates.ranks.week)).toEqual([0,1024,2048]);
         expect(changes[0].updates.ranks.status).toBe(11);
+    });
+
+    it('keeps invoice history out of the work count and warns only on entry into completed states', () => {
+        const task = { text: 'Montera', done: false };
+        const checklist = [task, { text: 'Fakturerat', done: true }, { text: 'Fakturerat', done: false }];
+        expect(templateFor('Montage').map(item => item.text)).not.toContain('Fakturerat');
+        expect(workTasks(checklist)).toEqual([task]);
+        for (const status of ['invoice', 'invoiced', 'closed']) {
+            const updates = { status, checklist };
+            expect(unfinishedOnCompletion(project, updates)).toEqual([task]);
+            expect(unfinishedOnCompletion({ ...project, status: 'invoice' }, updates)).toEqual([]);
+            expect(unfinishedOnCompletion({ ...project, status }, updates, true)).toEqual([task]);
+            expect(unfinishedOnCompletion({ ...project, checklist }, { status, checklist: checklist.slice(1) })).toEqual([]);
+            expect(moveFields(project, 'status', status).done).toBe(true);
+        }
+        expect(unfinishedOnCompletion(project, { status: 'waiting', checklist })).toEqual([]);
+        expect(checklist).toHaveLength(3);
     });
 
     it('handles ISO year boundaries and independent checklist copies', () => {
