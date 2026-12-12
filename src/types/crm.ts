@@ -289,6 +289,8 @@ export interface CrmArchiveDealInput {
 }
 
 export interface CrmChangeDealStageInput {
+    expectedQuote?: import('./contracts').QuoteReference;
+    acceptance?: import('./contracts').AcceptedRevision;
     dealId: string;
     stage: CrmDealStage;
     lostReason?: string;
@@ -393,6 +395,7 @@ export interface CrmLinkDealToQuoteInput {
 }
 
 export interface CrmSyncDealFromQuoteInput extends CrmLinkDealToQuoteInput {
+    acceptance?: import('./contracts').AcceptedRevision;
     quoteStatus: string;
 }
 

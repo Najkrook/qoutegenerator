@@ -1,22 +1,38 @@
-import { useState, useEffect, useCallback, useMemo, useRef, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense, type DragEvent } from 'react';
 import { useAuth } from '../store/AuthContext';
 import {
     db,
     collection,
-    getDocs,
+    onSnapshot,
+    collectionGroup,
     addDoc,
     deleteDoc,
     doc,
-    updateDoc
+    runTransaction
 } from '../services/firebase';
 import {
     dismissNotification,
     notifyAction,
+    notifySuccess,
+    confirmAction,
     notifyError
 } from '../services/notificationService';
+import { normalizeQuoteMetadata } from '../services/quoteRepository';
+import {
+    changeAcceptance, createLinkedProject, dismissPlanning, needsPlanning, prepareProject,
+    projectComplete, projectIdFor, projectStatus, projectStatuses
+} from '../services/projectPlanning';
+import { QuoteAcceptance } from '../components/features/QuoteAcceptance';
 import { Button } from '../components/ui/Button';
 import { normalizeAllowedValue, readSnapshotData } from '../utils/runtime';
 import type {
+    AcceptedRevision,
+    BookingStatus,
+    PlannerGroup,
+    PlannerProjectType,
+    QuoteMetadata,
+    QuoteReference,
+    ProjectStatus,
     PlannerContractor,
     PlannerPriority,
     PlannerProject,
@@ -25,13 +41,19 @@ import type {
     SnapshotSource
 } from '../types/contracts';
 import { Modal } from '../components/ui/Modal';
+import { IconPlus, IconClipboardCheck, IconFileText } from '@tabler/icons-react';
+import { PlannerBoard, needsReview } from './PlannerBoard';
+import {
+    addPlannerAssignee, boardFields, bookingAfterEdit, bookings, changeLead, CONTRACTOR_OPTIONS, dateWeek,
+    getISOWeekString, getPlannerAssigneeLabel, moveFields, normalizePlannerAssignees, PLANNER_ASSIGNEE_OPTIONS,
+    PRIORITY_OPTIONS, projectTypes, removePlannerAssignee, templateFor, shiftWeek
+} from '../services/plannerBoard';
+
+export { addPlannerAssignee, normalizePlannerAssignees, PLANNER_ASSIGNEE_OPTIONS, removePlannerAssignee };
 
 interface PlannerProjectDocument extends Omit<PlannerProject, 'id'> {}
 
-interface GroupedPlannerDay {
-    displayDate: Date;
-    projects: PlannerProject[];
-}
+const QuotePdfPreview = lazy(() => import('../components/features/QuotePdfPreview').then(m => ({ default: m.QuotePdfPreview })));
 
 interface PlannerWeekSummary {
     week: string;
@@ -40,68 +62,15 @@ interface PlannerWeekSummary {
     completionRatio: number;
 }
 
-interface PlannerAssigneeOption {
-    email: string;
-    label: string;
-}
-
 interface ProjectDetailsModalProps {
     project: PlannerProject;
+    quote?: QuoteMetadata;
+    creating?: boolean;
     onClose: () => void;
     onSave: (updates: PlannerProjectDetailsPatch) => Promise<void>;
 }
 
 const PLANNER_COLLECTION_PATH = 'planner_projects';
-const PRIORITY_OPTIONS: PlannerPriority[] = ['Låg', 'Normal', 'Hög'];
-const CONTRACTOR_OPTIONS: PlannerContractor[] = ['', 'Stabil', 'Tavi'];
-export const PLANNER_ASSIGNEE_OPTIONS: PlannerAssigneeOption[] = [
-    { email: 'johan@brixx.se', label: 'Johan' },
-    { email: 'info@brixx.se', label: 'Info' },
-    { email: 'erik@brixx.se', label: 'Erik' }
-];
-const WEEK_LIST_SCROLLBAR_STYLE: CSSProperties = {
-    scrollbarWidth: 'thin',
-    scrollbarColor: 'rgba(59, 130, 246, 0.45) transparent'
-};
-
-function getPlannerAssigneeOption(email: string): PlannerAssigneeOption | undefined {
-    return PLANNER_ASSIGNEE_OPTIONS.find((option) => option.email === email);
-}
-
-export function normalizePlannerAssignees(value: unknown): string[] {
-    if (!Array.isArray(value)) return [];
-
-    const normalized = value
-        .map((entry) => (typeof entry === 'string' ? entry.trim().toLowerCase() : ''))
-        .filter((entry) => Boolean(getPlannerAssigneeOption(entry)));
-
-    return Array.from(new Set(normalized));
-}
-
-export function addPlannerAssignee(currentAssignees: string[] = [], email: string): string[] {
-    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    if (!getPlannerAssigneeOption(normalizedEmail)) return [...currentAssignees];
-    if (currentAssignees.includes(normalizedEmail)) return [...currentAssignees];
-    return [...currentAssignees, normalizedEmail];
-}
-
-export function removePlannerAssignee(currentAssignees: string[] = [], email: string): string[] {
-    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    return currentAssignees.filter((entry) => entry !== normalizedEmail);
-}
-
-function getPlannerAssigneeLabel(email: string): string {
-    return getPlannerAssigneeOption(email)?.label || email;
-}
-
-function getISOWeekString(date = new Date()): string {
-    const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-    const dayNum = utcDate.getUTCDay() || 7;
-    utcDate.setUTCDate(utcDate.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(utcDate.getUTCFullYear(), 0, 1));
-    const weekNo = Math.ceil((((utcDate.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-    return `${utcDate.getUTCFullYear()}-W${weekNo.toString().padStart(2, '0')}`;
-}
 
 function compareISOWeekStrings(left: string, right: string): number {
     return left.localeCompare(right);
@@ -109,13 +78,8 @@ function compareISOWeekStrings(left: string, right: string): number {
 
 function generateCurrentAndFutureWeeks(currentDate = new Date(), weeksAhead = 8): string[] {
     const weeks: string[] = [];
-    const msPerWeek = 7 * 24 * 60 * 60 * 1000;
-
-    for (let i = 0; i <= weeksAhead; i += 1) {
-        const date = new Date(currentDate.getTime() + i * msPerWeek);
-        weeks.push(getISOWeekString(date));
-    }
-
+    const current = getISOWeekString(currentDate);
+    for (let i = 0; i <= weeksAhead; i += 1) weeks.push(shiftWeek(current, i));
     return weeks;
 }
 
@@ -143,8 +107,10 @@ export function buildPlannerWeekSummaries(
             acc[week] = { totalCount: 0, doneCount: 0 };
         }
 
+        const status = projectStatus(project);
+        if (status === 'cancelled') return acc;
         acc[week].totalCount += 1;
-        if (project.done) {
+        if (projectComplete(status)) {
             acc[week].doneCount += 1;
         }
 
@@ -169,52 +135,9 @@ export function buildPlannerWeekSummaries(
             };
         })
         .filter((summary) => (
-            summary.totalCount > 0 || compareISOWeekStrings(summary.week, currentWeek) >= 0
+            weekStats[summary.week] || compareISOWeekStrings(summary.week, currentWeek) >= 0
         ))
         .sort((left, right) => compareISOWeekStrings(left.week, right.week));
-}
-
-function getWeekBadgeClassName(summary: PlannerWeekSummary): string {
-    const tone = getWeekCompletionTone(summary);
-
-    if (tone === 'success') {
-        return 'border-success/40 bg-success/10 text-success';
-    }
-
-    if (tone === 'warning') {
-        return 'border-amber-400/40 bg-amber-500/10 text-amber-200';
-    }
-
-    return 'border-danger/40 bg-danger/10 text-danger';
-}
-
-function createEmptyPlannerProjectDocument(
-    title: string,
-    contractor: PlannerContractor,
-    priority: PlannerPriority,
-    createdBy: string,
-    week: string
-): PlannerProjectDocument {
-    return {
-        title,
-        done: false,
-        contractor,
-        priority,
-        createdAt: Date.now(),
-        createdBy,
-        week,
-        address: '',
-        phone: '',
-        notes: '',
-        assignees: []
-    };
-}
-
-function priorityDot(project: PlannerProject): string | null {
-    if (project.done) return null;
-    if (project.priority === 'Hög') return 'bg-danger shadow-[0_0_4px_theme(colors.danger)]';
-    if (project.priority === 'Låg') return 'bg-success opacity-80';
-    return null;
 }
 
 function normalizePlannerContractor(value: string): PlannerContractor {
@@ -227,11 +150,17 @@ function normalizePlannerPriority(value: string): PlannerPriority {
 
 export function normalizePlannerProject(snapshot: SnapshotSource & { id?: unknown }): PlannerProject {
     const raw = readSnapshotData<PlannerProjectDocument>(snapshot);
+    const status = projectStatus(raw);
 
     return {
         id: String(snapshot.id || ''),
         title: typeof raw.title === 'string' ? raw.title : '',
-        done: raw.done === true,
+        status,
+        done: projectComplete(status),
+        contact: typeof raw.contact === 'string' ? raw.contact : '',
+        email: typeof raw.email === 'string' ? raw.email : '',
+        reviewedAtMs: Number(raw.reviewedAtMs) || 0,
+        sourceQuote: raw.sourceQuote?.ownerUid && raw.sourceQuote.quoteId ? raw.sourceQuote : undefined,
         contractor: normalizePlannerContractor(String(raw.contractor || '')),
         priority: normalizePlannerPriority(String(raw.priority || 'Normal')),
         createdAt: typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : 0,
@@ -240,76 +169,154 @@ export function normalizePlannerProject(snapshot: SnapshotSource & { id?: unknow
         address: typeof raw.address === 'string' ? raw.address : '',
         phone: typeof raw.phone === 'string' ? raw.phone : '',
         notes: typeof raw.notes === 'string' ? raw.notes : '',
-        assignees: normalizePlannerAssignees(raw.assignees)
+        ...boardFields(raw)
     };
 }
 
-export function Planner(_props: PlannerProps) {
+type PlanningQuote = QuoteMetadata & QuoteReference;
+
+type BoardChange = { project: PlannerProject; updates: Partial<PlannerProject> };
+
+async function writeChanges(changes: BoardChange[]) {
+    await runTransaction(db, async tx => {
+        const refs = changes.map(({ project }) => doc(db, PLANNER_COLLECTION_PATH, project.id));
+        const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+        changes.forEach(({ project, updates }, i) => {
+            const snap = snapshots[i];
+            if (!snap.exists() || JSON.stringify(normalizePlannerProject(snap)) !== JSON.stringify(project)) {
+                throw new Error('Projektet har ändrats.');
+            }
+            tx.update(refs[i], { ...updates });
+        });
+    });
+}
+
+async function changeProjects(changes: BoardChange[]) {
+    await writeChanges(changes);
+    const reset = changes.some(({project, updates}) =>
+        project.booking === 'confirmed' && updates.booking && updates.booking !== 'confirmed');
+    const undo = changes.map(({project, updates}) => ({
+        project: normalizePlannerProject({ id: project.id, data: () => ({ ...project, ...updates }) }),
+        updates: Object.fromEntries(Object.keys(updates).map(key => [key, project[key]]))
+    }));
+    notifyAction({
+        message: changes[0].project.title + (reset ? ' · Bekräftelsen togs bort.' : ' · Projektet uppdaterades.'),
+        actionLabel: 'Ångra',
+        onAction: async () => {
+            try {
+                await writeChanges(undo);
+            } catch {
+                notifyError('Kunde inte ångra. Kontrollera projektets senaste uppgifter.');
+            }
+        }
+    });
+}
+
+export function Planner({ source, onCloseSource }: PlannerProps) {
     const { user } = useAuth();
     const [allProjects, setAllProjects] = useState<PlannerProject[]>([]);
-    const [newTitle, setNewTitle] = useState('');
-    const [contractor, setContractor] = useState<PlannerContractor>('');
-    const [newPriority, setNewPriority] = useState<PlannerPriority>('Normal');
+    const [quotes, setQuotes] = useState<Map<string, PlanningQuote> | null>(null);
+    const [quoteError, setQuoteError] = useState(false);
+    const [historical, setHistorical] = useState<PlanningQuote | null>(null);
+    const [draftChoice, setDraftChoice] = useState<AcceptedRevision>();
+    const [queue, setQueue] = useState<'waiting' | 'review' | null>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [selectedProjectDetails, setSelectedProjectDetails] = useState<PlannerProject | null>(null);
     const currentWeek = getISOWeekString(new Date());
     const [selectedWeek, setSelectedWeek] = useState(() => currentWeek);
-    const selectedWeekButtonRef = useRef<HTMLButtonElement | null>(null);
     const pendingDeleteRef = useRef<Record<string, {
         project: PlannerProject;
         timeoutId: ReturnType<typeof setTimeout>;
         notificationId: string;
     }>>({});
 
-    const fetchProjects = useCallback(async () => {
-        setLoading(true);
-        try {
-            const ref = collection(db, PLANNER_COLLECTION_PATH);
-            const snap = await getDocs(ref);
-            const fetched = snap.docs
-                .map((snapshot) => normalizePlannerProject(snapshot))
-                .sort((a, b) => b.createdAt - a.createdAt);
-            setAllProjects(fetched);
-        } catch (error) {
-            console.error('Failed to fetch planner projects:', error);
-            notifyError('Kunde inte ladda projektplaneringen.');
-        } finally {
-            setLoading(false);
-        }
-    }, []);
+    useEffect(() => onSnapshot(collection(db, PLANNER_COLLECTION_PATH), snapshot => {
+        setAllProjects(snapshot.docs
+            .filter(entry => !pendingDeleteRef.current[entry.id])
+            .map(entry => normalizePlannerProject(entry))
+            .sort((a, b) => b.createdAt - a.createdAt));
+        setLoading(false);
+    }, () => {
+        notifyError('Kunde inte ladda projektplaneringen.');
+        setLoading(false);
+    }), []);
 
+    useEffect(() => onSnapshot(collectionGroup(db, 'quotes'), snapshot => {
+        const next = new Map<string, PlanningQuote>();
+        for (const entry of snapshot.docs) {
+            const ownerUid = entry.ref.parent.parent?.id;
+            if (!ownerUid) continue;
+            const quote = { ...normalizeQuoteMetadata(entry.id, entry.data()), ownerUid };
+            if (quote.confirmedInternal) next.set(projectIdFor(quote), quote);
+        }
+        setQuotes(next);
+    }, () => setQuoteError(true)), []);
+
+    const waiting = useMemo(() => {
+        const linked = new Set(allProjects.map(project => project.id));
+        return Array.from(quotes?.values() || []).filter(quote => needsPlanning(quote) && !linked.has(projectIdFor(quote)));
+    }, [quotes, allProjects]);
+
+    const review = allProjects.filter(p => needsReview(p, quotes?.get(p.id)));
+    const openQuote = async (quote: PlanningQuote) => {
+        const existing = allProjects.find(p => p.id === projectIdFor(quote));
+        if (existing) {
+            setSelectedWeek(existing.week || currentWeek);
+            setSelectedProjectDetails(existing);
+            return;
+        }
+        if (quote.status !== 'won') return notifyError('Offerten är inte längre vunnen.');
+        if (!quote.acceptedRevision) {
+            setHistorical(quote);
+            return;
+        }
+        setSaving(true);
+        try {
+            const draft = await prepareProject({ ownerUid: quote.ownerUid, quoteId: quote.quoteId }, quote, user?.email || '');
+            setDraftChoice(quote.acceptedRevision);
+            setSelectedProjectDetails(draft);
+        } catch {
+            notifyError('Kunde inte läsa offertens uppgifter. Försök igen.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const openedSource = useRef('');
     useEffect(() => {
-        void fetchProjects();
-    }, [fetchProjects]);
+        if (!source) {
+            openedSource.current = '';
+            return;
+        }
+        if (loading || !quotes) return;
+        const key = projectIdFor(source);
+        if (openedSource.current === key) return;
+        openedSource.current = key;
+        const quote = quotes.get(key);
+        if (quote) void openQuote(quote);
+        else notifyError('Planeringen kräver en intern offert med bekräftat ursprung.');
+        onCloseSource?.();
+    }, [loading, quotes, source]);
+
+    const dismiss = async (quote: PlanningQuote) => {
+        if (!await confirmAction({
+            title: 'Ingen planering krävs',
+            message: 'Ta bort offerten från väntelistan? Du kan skapa projektet från historiken senare.',
+            confirmText: 'Ta bort från listan',
+            cancelText: 'Avbryt'
+        })) return;
+        try {
+            await dismissPlanning(quote, quote.acceptedRevision);
+        } catch {
+            notifyError('Kunde inte ta bort offerten från väntelistan. Läs in sidan igen.');
+        }
+    };
 
     const weekSummaries = useMemo(
         () => buildPlannerWeekSummaries(allProjects, new Date()),
         [allProjects]
     );
-
-    const projects = useMemo(
-        () => allProjects
-            .filter((project) => project.week === selectedWeek)
-            .sort((a, b) => b.createdAt - a.createdAt),
-        [allProjects, selectedWeek]
-    );
-
-    useEffect(() => {
-        if (weekSummaries.some((summary) => summary.week === selectedWeek)) {
-            return;
-        }
-
-        setSelectedWeek(currentWeek);
-    }, [currentWeek, selectedWeek, weekSummaries]);
-
-    useEffect(() => {
-        const reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-        selectedWeekButtonRef.current?.scrollIntoView({
-            block: 'center',
-            behavior: reduceMotion ? 'auto' : 'smooth'
-        });
-    }, [selectedWeek]);
 
     useEffect(() => () => {
         Object.values(pendingDeleteRef.current).forEach((pendingDelete) => {
@@ -319,57 +326,39 @@ export function Planner(_props: PlannerProps) {
         pendingDeleteRef.current = {};
     }, []);
 
-    const handleAdd = async () => {
-        const title = newTitle.trim();
-        if (!title) return;
+    const addProject = (group: PlannerGroup, value: string) => {
+        const draft: PlannerProject = {
+            id: '', title: '', createdBy: user?.email || '', createdAt: Date.now(), contractor: '', priority: 'Normal',
+            week: '', status: 'unscheduled', done: false, projectType: 'Montage', booking: 'unbooked', date: '',
+            assignees: [], responsible: ''
+        };
+        setSelectedProjectDetails({ ...draft, ...moveFields(draft, group, value) });
+    };
 
-        setSaving(true);
-        try {
-            const ref = collection(db, PLANNER_COLLECTION_PATH);
-            const newProject = createEmptyPlannerProjectDocument(
-                title,
-                contractor,
-                newPriority,
-                user?.email || '',
-                selectedWeek
-            );
-            const docRef = await addDoc(ref, newProject);
-            setAllProjects((prev) => [{ id: docRef.id, ...newProject }, ...prev]);
-            setNewTitle('');
-            setContractor('');
-            setNewPriority('Normal');
-        } catch (error) {
-            console.error('Failed to add project:', error);
-            notifyError('Kunde inte lägga till projektet.');
-        } finally {
-            setSaving(false);
+    const saveProject = async (project: PlannerProject, updates: PlannerProjectDetailsPatch) => {
+        let next: PlannerProject = { ...project, ...updates };
+        if (draftChoice) {
+            const existing = await createLinkedProject(next, draftChoice);
+            if (existing) next = normalizePlannerProject(existing);
+            notifySuccess(existing ? 'Projektet finns redan. Den befintliga bokningen behölls.' : 'Projektet har skapats.');
+        } else if (!project.id) {
+            const { id, ...fields } = next;
+            await addDoc(collection(db, PLANNER_COLLECTION_PATH), fields);
+            notifySuccess('Projektet har skapats.');
+        } else {
+            await changeProjects([{ project, updates }]);
+        }
+        if (draftChoice || !project.id || next.week !== project.week) {
+            setSelectedWeek(next.week || currentWeek);
+            setQueue(null);
         }
     };
 
-    const handleToggle = async (project: PlannerProject) => {
-        const newDone = !project.done;
-        setAllProjects((prev) =>
-            prev.map((entry) => (entry.id === project.id ? { ...entry, done: newDone } : entry))
-        );
-
+    const handleMove = async (changes: BoardChange[]) => {
         try {
-            await updateDoc(doc(db, PLANNER_COLLECTION_PATH, project.id), { done: newDone });
-        } catch (error) {
-            console.error('Failed to toggle project:', error);
-            setAllProjects((prev) =>
-                prev.map((entry) => (entry.id === project.id ? { ...entry, done: !newDone } : entry))
-            );
-            notifyError('Kunde inte uppdatera projektstatusen.');
-        }
-    };
-
-    const handleSaveDetails = async (projectId: string, updates: PlannerProjectDetailsPatch) => {
-        setAllProjects((prev) => prev.map((entry) => (entry.id === projectId ? { ...entry, ...updates } : entry)));
-        try {
-            await updateDoc(doc(db, PLANNER_COLLECTION_PATH, projectId), updates);
-        } catch (error) {
-            console.error('Failed to update project details:', error);
-            notifyError('Kunde inte spara projektdetaljerna.');
+            await changeProjects(changes);
+        } catch {
+            notifyError('Kunde inte uppdatera projektet. Kontrollera de senaste uppgifterna och försök igen.');
         }
     };
 
@@ -435,272 +424,66 @@ export function Planner(_props: PlannerProps) {
         };
     };
 
-    const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter' && !saving) {
-            void handleAdd();
-        }
-    };
-
-    const doneCount = projects.filter((project) => project.done).length;
-    const totalCount = projects.length;
-
-    const groupedEntries = (() => {
-        const sorted = [...projects].sort((a, b) => a.createdAt - b.createdAt);
-        const grouped = sorted.reduce<Record<string, GroupedPlannerDay>>((acc, project) => {
-            const dateObj = new Date(project.createdAt);
-            const dateStr = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
-            if (!acc[dateStr]) {
-                acc[dateStr] = { displayDate: dateObj, projects: [] };
-            }
-            acc[dateStr].projects.push(project);
-            return acc;
-        }, {});
-        return Object.entries(grouped);
-    })();
-
     return (
-        <div className="flex h-full min-h-[44rem] w-full flex-col animate-slide-in md:flex-row">
-            <div className="w-full md:w-64 border-b md:border-r md:border-b-0 border-panel-border bg-bg p-6 flex flex-col gap-4 overflow-y-auto shrink-0">
-                <div className="flex justify-between items-center px-1">
-                    <h3 className="text-text-primary font-semibold m-0 text-sm uppercase tracking-widest opacity-60">Veckor</h3>
-                </div>
-
-                <div className="relative rounded-2xl border border-panel-border bg-panel-bg/30 p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
-                    <div className="pointer-events-none absolute inset-x-2 top-2 h-6 rounded-t-xl bg-gradient-to-b from-bg via-bg/80 to-transparent" />
-                    <div className="pointer-events-none absolute inset-x-2 bottom-2 h-8 rounded-b-xl bg-gradient-to-t from-bg via-bg/80 to-transparent" />
-
-                    <div
-                        className="flex flex-col gap-2 overflow-y-auto pr-1 md:max-h-[calc(100vh-236px)]"
-                        style={WEEK_LIST_SCROLLBAR_STYLE}
-                    >
-                        {weekSummaries.map((summary) => (
-                            <button
-                                key={summary.week}
-                                ref={selectedWeek === summary.week ? selectedWeekButtonRef : null}
-                                onClick={() => setSelectedWeek(summary.week)}
-                                className={`w-full flex items-center justify-between gap-3 text-left px-4 py-3 rounded-lg text-sm font-medium transition-all cursor-pointer border backdrop-blur-sm ${
-                                    selectedWeek === summary.week
-                                        ? 'bg-primary/20 border-primary text-primary shadow-[0_0_0_1px_rgba(59,130,246,0.18),0_10px_24px_rgba(37,99,235,0.12)]'
-                                        : 'bg-panel-bg/80 border-panel-border text-text-secondary hover:border-primary/50 hover:bg-panel-bg'
-                                }`}
-                            >
-                                <span className="min-w-0 flex-1 leading-snug">
-                                    {summary.week === currentWeek ? `Denna vecka (${summary.week})` : summary.week}
-                                </span>
-                                {summary.totalCount > 0 && (
-                                    <span className={`shrink-0 min-w-7 h-7 px-2 rounded-full border inline-flex items-center justify-center text-[11px] font-bold ${getWeekBadgeClassName(summary)}`}>
-                                        {summary.totalCount}
-                                    </span>
-                                )}
-                            </button>
-                        ))}
-                    </div>
-                </div>
+        <div className="min-w-0 w-full p-3 text-text sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="m-0 text-xl font-semibold tracking-tight sm:text-3xl">Projektplanerare</h1>
+                <Button variant="primary" className="gap-1" onClick={() => addProject('week', '')}><IconPlus size={18}/>Nytt projekt</Button>
             </div>
-
-            <div className="flex-1 p-8 overflow-y-auto">
-                <div className="w-full max-w-[1200px] mx-auto">
-                    <div className="flex items-center justify-between mb-8 pb-4 border-b border-panel-border">
-                        <div>
-                            <h2 className="text-3xl font-semibold text-text-primary m-0">
-                                Projektplanerare <span className="text-primary text-2xl">| {selectedWeek}</span>
-                            </h2>
-                            {totalCount > 0 ? (
-                                <p className="text-text-secondary text-sm mt-1 m-0">
-                                    {doneCount} av {totalCount} klara denna vecka
-                                </p>
-                            ) : (
-                                <p className="text-text-secondary text-sm mt-1 m-0">
-                                    Inget inplanerat denna vecka
-                                </p>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col sm:flex-row gap-3 mb-8">
-                        <input
-                            type="text"
-                            value={newTitle}
-                            onChange={(event) => setNewTitle(event.target.value)}
-                            onKeyDown={handleKeyDown}
-                            placeholder="Nytt projekt..."
-                            className="flex-1 bg-panel-bg border border-panel-border text-text-primary rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-primary transition-colors placeholder:text-text-secondary"
-                        />
-                        <select
-                            value={contractor}
-                            onChange={(event) => setContractor(normalizePlannerContractor(event.target.value))}
-                            className="bg-panel-bg border border-panel-border text-text-primary rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-primary transition-colors cursor-pointer"
-                        >
-                            {CONTRACTOR_OPTIONS.map((option) => (
-                                <option key={option || 'none'} value={option}>
-                                    {option || 'Ingen etablerare'}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            value={newPriority}
-                            onChange={(event) => setNewPriority(normalizePlannerPriority(event.target.value))}
-                            className="bg-panel-bg border border-panel-border text-text-primary rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-primary transition-colors cursor-pointer"
-                        >
-                            {PRIORITY_OPTIONS.map((priority) => (
-                                <option key={priority} value={priority}>
-                                    {priority} Prio
-                                </option>
-                            ))}
-                        </select>
-                        <button
-                            onClick={() => void handleAdd()}
-                            disabled={!newTitle.trim() || saving}
-                            className="bg-primary border border-primary text-white text-sm font-semibold px-6 py-3 rounded-lg cursor-pointer hover:bg-primary-hover transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
-                        >
-                            {saving ? '...' : '+ Lägg till'}
-                        </button>
-                    </div>
-
-                    {totalCount > 0 && (
-                        <div className="w-full h-2 bg-panel-bg rounded-full mb-8 overflow-hidden border border-panel-border">
-                            <div
-                                className="h-full bg-success rounded-full transition-all duration-500 ease-out"
-                                style={{ width: `${(doneCount / totalCount) * 100}%` }}
-                            />
-                        </div>
-                    )}
-
-                    {loading ? (
-                        <p className="text-text-secondary text-center italic py-12">
-                            Laddar projekt...
-                        </p>
-                    ) : projects.length === 0 ? (
-                        <div className="text-center py-16">
-                            <p className="text-text-secondary italic m-0">
-                                Inga projekt ännu. Lägg till ditt första ovan!
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="w-full overflow-x-auto pb-4">
-                            <div className="relative" style={{ minWidth: `${Math.max(groupedEntries.length * 200, 400)}px` }}>
-                                <div
-                                    className="absolute left-0 right-0 h-[2px] bg-panel-border"
-                                    style={{ top: '16px' }}
-                                />
-
-                                <div className="flex">
-                                    {groupedEntries.map(([dateKey, group], index) => {
-                                        const allDone = group.projects.every((project) => project.done);
-
-                                        return (
-                                            <div
-                                                key={dateKey}
-                                                className="flex-1 flex flex-col items-center"
-                                                style={{ minWidth: '180px' }}
-                                            >
-                                                <div
-                                                    className={`relative z-10 flex h-8 min-w-8 items-center justify-center rounded-full border-2 px-2 text-xs font-bold transition-all ${
-                                                        allDone
-                                                            ? 'border-success-solid bg-success-solid text-on-action'
-                                                            : 'border-action bg-surface-raised text-action'
-                                                    }`}
-                                                >
-                                                    {allDone ? 'Klar' : index + 1}
-                                                </div>
-
-                                                <div className={`w-[2px] h-6 transition-colors ${allDone ? 'bg-success' : 'bg-panel-border'}`} />
-
-                                                <div className="flex flex-col gap-3 w-full items-center">
-                                                    {group.projects.map((project) => {
-                                                        const priorityClass = priorityDot(project);
-                                                        return (
-                                                            <div
-                                                                key={project.id}
-                                                                onClick={() => setSelectedProjectDetails(project)}
-                                                                className={`group relative w-full max-w-[170px] flex flex-col items-center bg-panel-bg border rounded-lg px-3 pt-3 pb-8 text-center transition-all cursor-pointer hover:border-primary/60 ${
-                                                                    project.done
-                                                                        ? 'border-success/30 opacity-60'
-                                                                        : 'border-panel-border'
-                                                                }`}
-                                                            >
-                                                                <button
-                                                                    onClick={(event) => {
-                                                                        event.stopPropagation();
-                                                                        void handleToggle(project);
-                                                                    }}
-                                                                    className={`absolute -right-3 -top-3 z-10 flex min-h-8 items-center justify-center rounded-full border-2 px-2 text-[10px] font-bold shadow-sm transition-colors ${
-                                                                        project.done
-                                                                            ? 'border-success-solid bg-success-solid text-on-action'
-                                                                            : 'border-control-border bg-surface-raised text-text-muted hover:border-action hover:text-action'
-                                                                    }`}
-                                                                    title={project.done ? 'Markera som ofärdig' : 'Markera som klar'}
-                                                                    aria-label={project.done ? `Markera ${project.title} som ofärdig` : `Markera ${project.title} som klar`}
-                                                                >
-                                                                    {project.done ? 'Klar' : 'Markera'}
-                                                                </button>
-
-                                                                <p
-                                                                    className={`text-sm font-medium m-0 mb-1 mt-1 transition-all flex items-center justify-center gap-1.5 ${
-                                                                        project.done
-                                                                            ? 'line-through text-text-secondary'
-                                                                            : 'text-text-primary'
-                                                                    }`}
-                                                                >
-                                                                    {priorityClass && <span className={`w-2 h-2 rounded-full ${priorityClass}`} title={`${project.priority} Prio`} />}
-                                                                    {project.title}
-                                                                </p>
-                                                                <p className="text-xs text-text-secondary m-0">
-                                                                    {group.displayDate.toLocaleDateString('sv-SE', {
-                                                                        month: 'short',
-                                                                        day: 'numeric'
-                                                                    })}
-                                                                </p>
-                                                                {project.assignees && project.assignees.length > 0 && (
-                                                                    <div className="mt-2 flex flex-wrap items-center justify-center gap-1">
-                                                                        {project.assignees.map((assignee) => (
-                                                                            <span
-                                                                                key={assignee}
-                                                                                className="max-w-full truncate rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[9px] font-semibold text-primary"
-                                                                                title={assignee}
-                                                                            >
-                                                                                {getPlannerAssigneeLabel(assignee)}
-                                                                            </span>
-                                                                        ))}
-                                                                    </div>
-                                                                )}
-                                                                {project.contractor && (
-                                                                    <span className={`absolute bottom-2 left-1/2 -translate-x-1/2 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                                                                        project.contractor === 'Stabil' ? 'bg-blue-500/20 text-blue-400' : 'bg-purple-500/20 text-purple-400'
-                                                                    }`}>
-                                                                        {project.contractor}
-                                                                    </span>
-                                                                )}
-
-                                                                <button
-                                                                    onClick={(event) => {
-                                                                        event.stopPropagation();
-                                                                        handleDelete(project);
-                                                                    }}
-                                                                    className="absolute bottom-2 right-2 bg-transparent border-none text-text-secondary cursor-pointer text-[10px] opacity-0 group-hover:opacity-100 transition-opacity hover:text-danger"
-                                                                    title="Ta bort"
-                                                                >
-                                                                    X Ta bort
-                                                                </button>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+                <Button size="sm" className="gap-2" variant={queue === 'waiting' ? 'primary' : 'secondary'}
+                    aria-expanded={queue === 'waiting'} onClick={() => setQueue(queue === 'waiting' ? null : 'waiting')}>
+                    <IconFileText size={16}/>Vunna offerter <span>{waiting.length}</span>
+                </Button>
+                <Button size="sm" className="gap-2" variant={queue === 'review' ? 'primary' : review.length ? 'warning' : 'secondary'}
+                    aria-expanded={queue === 'review'} onClick={() => setQueue(queue === 'review' ? null : 'review')}>
+                    <IconClipboardCheck size={16}/>Kräver granskning <span>{review.length}</span>
+                </Button>
             </div>
+            {quoteError && <p role="alert" className="my-4 text-danger-text">Kunde inte läsa offertstatus. Läs in sidan igen innan du bekräftar bokningar.</p>}
+            {queue === 'waiting' && <div className="my-4 space-y-3">
+                {loading || (!quotes && !quoteError) ? <p>Laddar offerter…</p> : !quoteError && !waiting.length && <p>Inga vunna offerter väntar på planering.</p>}
+                {!loading && waiting.map(quote => <article key={projectIdFor(quote)} className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-border bg-surface p-4">
+                    <div>
+                        <h3 className="font-semibold text-text">{quote.reference || quote.company || quote.customerName || quote.quoteNumber}</h3>
+                        <p className="text-sm text-text-muted">{quote.company} · {quote.quoteNumber} · Godkänd v{quote.acceptedRevision.version}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <Button disabled={saving} onClick={() => void dismiss(quote)}>Ingen planering krävs</Button>
+                        <Button disabled={saving} variant="primary" onClick={() => void openQuote(quote)}>Skapa projekt</Button>
+                    </div>
+                </article>)}
+            </div>}
+            {queue === 'review' && <div className="my-4 space-y-2">
+                {!loading && quotes && !review.length && <p>Inga bokningar behöver granskas.</p>}
+                {review.map(project => <div key={project.id} className="flex items-center justify-between rounded-panel border border-warning-border bg-warning-bg p-3 text-sm text-warning-text">
+                    <span>{project.title} · {project.week || 'Ej planerad'}</span>
+                    <Button size="sm" onClick={() => setSelectedProjectDetails(project)}>Granska</Button>
+                </div>)}
+            </div>}
+            {loading && <p role="status">Laddar projekt...</p>}
+            <PlannerBoard projects={allProjects} quotes={quotes} weeks={weekSummaries.map(s => s.week)}
+                week={selectedWeek} navigate={setSelectedWeek} open={setSelectedProjectDetails} add={addProject}
+                remove={handleDelete} move={handleMove} invoice={project => handleMove([{ project, updates: { status:'invoice', done:true } }])}/>
 
+            {historical && <QuoteAcceptance historical ownerUid={historical.ownerUid} quoteId={historical.quoteId}
+                onClose={() => setHistorical(null)}
+                onConfirm={async choice => {
+                    setHistorical(null);
+                    try {
+                        const updated = await changeAcceptance(historical, undefined, choice);
+                        await openQuote(updated);
+                    } catch {
+                        notifyError('Kunde inte bekräfta versionen. Läs in offerten igen.');
+                    }
+                }} />}
             {selectedProjectDetails && (
                 <ProjectDetailsModal
                     project={selectedProjectDetails}
-                    onClose={() => setSelectedProjectDetails(null)}
-                    onSave={(updates) => handleSaveDetails(selectedProjectDetails.id, updates)}
+                    quote={quotes?.get(selectedProjectDetails.id)}
+                    creating={Boolean(draftChoice) || !selectedProjectDetails.id}
+                    onClose={() => { setSelectedProjectDetails(null); setDraftChoice(undefined); }}
+                    onSave={updates => saveProject(selectedProjectDetails, updates)}
                 />
             )}
 
@@ -708,19 +491,71 @@ export function Planner(_props: PlannerProps) {
     );
 }
 
-export function ProjectDetailsModal({ project, onClose, onSave }: ProjectDetailsModalProps) {
+const control = 'mt-1 w-full min-w-0 rounded-control border border-control-border bg-input px-3 py-2 text-sm font-normal text-text';
+
+export function ProjectDetailsModal({ project, quote, creating, onClose, onSave }: ProjectDetailsModalProps) {
+    const [title, setTitle] = useState(project.title);
+    const [email, setEmail] = useState(project.email || '');
+    const [contact, setContact] = useState(project.contact || '');
+    const [priority, setPriority] = useState(project.priority);
+    const [contractor, setContractor] = useState(project.contractor);
+    const [week, setWeek] = useState(project.week);
+    const [status, setStatus] = useState(projectStatus(project));
+    const [preview, setPreview] = useState<AcceptedRevision>();
+    const [reviewed, setReviewed] = useState(0);
+    const warning = needsReview(project, quote);
+    const [city, setCity] = useState(project.city || '');
+    const [product, setProduct] = useState(project.product || '');
+    const [date, setDate] = useState(project.date || '');
+    const [booking, setBooking] = useState<BookingStatus>(project.booking || 'unbooked');
+    const [projectType, setType] = useState<PlannerProjectType | ''>(project.projectType ?? (creating ? 'Montage' : ''));
+    const [checklist, setChecklist] = useState(() => project.checklist ?? templateFor(projectType));
+    const [task, setTask] = useState('');
+    const completed = checklist.filter(item => item.done).length;
+    const updatedChecklist = task.trim() ? [...checklist, { text: task.trim(), done: false }] : checklist;
+    const addTask = () => {
+        setChecklist(updatedChecklist);
+        setTask('');
+    };
+    const effectiveBooking = bookingAfterEdit(project, { week, contractor, date, booking });
+    const reset = booking === 'confirmed' && effectiveBooking !== booking;
+    const invalidWeek = week && (!/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week) || shiftWeek(week, 0) !== week);
+    const selectWeek = (value: string) => {
+        if (value !== week) setDate('');
+        setWeek(value);
+        if (status === 'unscheduled' || status === 'scheduled') setStatus(value ? 'scheduled' : 'unscheduled');
+    };
+    const selectStatus = (value: ProjectStatus) => {
+        setStatus(value);
+        if (value === 'unscheduled') {
+            setWeek('');
+            setDate('');
+        }
+    };
     const [address, setAddress] = useState(project.address || '');
     const [phone, setPhone] = useState(project.phone || '');
     const [notes, setNotes] = useState(project.notes || '');
     const [assignees, setAssignees] = useState<string[]>(() => normalizePlannerAssignees(project.assignees));
     const [saving, setSaving] = useState(false);
+    const [lead, setLead] = useState(project.responsible ?? assignees[0] ?? '');
+    const responsible = assignees.includes(lead) ? lead : '';
     const [isAssigneeDragOver, setIsAssigneeDragOver] = useState(false);
 
     const handleSave = async () => {
         setSaving(true);
-        await onSave({ address, phone, notes, assignees });
-        setSaving(false);
-        onClose();
+        try {
+            await onSave({
+                title: title.trim(), contact, email, week, contractor, priority, status, done: projectComplete(status),
+                address, phone, notes, assignees, responsible, projectType, city, product, date,
+                booking: effectiveBooking, checklist: updatedChecklist,
+                ...(reviewed && reviewed === quote?.reviewAtMs ? { reviewedAtMs: reviewed } : {})
+            });
+            onClose();
+        } catch {
+            notifyError('Kunde inte spara projektet. Kontrollera uppgifterna och försök igen.');
+        } finally {
+            setSaving(false);
+        }
     };
 
     const handleAssigneeDragStart = (event: DragEvent<HTMLButtonElement>, email: string) => {
@@ -760,26 +595,128 @@ export function ProjectDetailsModal({ project, onClose, onSave }: ProjectDetails
     return (
         <Modal
             onClose={onClose}
-            title={project.title}
-            description="Projektuppgifter och ansvariga."
-            maxWidthClassName="max-w-lg"
+            title={creating ? 'Skapa projekt' : project.title}
+            dismissible={!saving}
+            description={project.sourceQuote ? 'Projekt från offert' : 'Manuellt projekt'}
+            maxWidthClassName="max-w-4xl"
             footer={(
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                    <Button onClick={onClose}>
+                    <Button disabled={saving} onClick={onClose}>
                         Avbryt
                     </Button>
                     <Button
                         onClick={() => void handleSave()}
-                        disabled={saving}
+                        disabled={saving || Boolean(invalidWeek) || !title.trim() || (status === 'scheduled' && !week)}
                         variant="primary"
                         data-testid="planner-assignee-save"
                     >
-                        {saving ? 'Sparar...' : 'Spara'}
+                        {saving ? 'Sparar...' : creating ? 'Skapa projekt' : 'Spara'}
                     </Button>
                 </div>
             )}
         >
-                <div className="flex flex-col gap-4 p-6">
+                <div className="flex flex-col gap-5 p-4 sm:p-6">
+                    {warning && <section className="rounded-panel border border-warning-border bg-warning-bg p-4 text-sm text-warning-text">
+                        <h3 className="font-semibold">Granska bokningen</h3>
+                        <p className="my-2">{quote.status === 'lost' ? 'Affären är förlorad.' : 'Offertens status har ändrats.'} Bokningen ligger kvar tills du ändrar den.</p>
+                        <div className="flex flex-wrap gap-2">
+                            <Button size="sm" onClick={() => { setReviewed(quote.reviewAtMs); setStatus(projectStatus(project)); setWeek(project.week); setDate(project.date || ''); }}>Behåll bokning</Button>
+                            <Button size="sm" onClick={() => { setReviewed(quote.reviewAtMs); selectStatus('unscheduled'); }}>Planera om</Button>
+                            <Button size="sm" onClick={() => { setReviewed(quote.reviewAtMs); setStatus('cancelled'); }}>Avbryt projekt</Button>
+                        </div>
+                        {reviewed === quote.reviewAtMs && <p className="mt-2">Spara för att bekräfta granskningen · {projectStatuses[status]} {week}</p>}
+                    </section>}
+                    {project.sourceQuote && <section className="rounded-panel border border-border bg-surface p-4 text-sm">
+                        {quote?.acceptedRevision ? <>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div><h3 className="font-semibold text-text">{quote.quoteNumber || 'Offert'} · Godkänd v{quote.acceptedRevision.version}</h3>
+                                    <p className="mt-1 text-text-muted">{quote.company || quote.customerName} · Senaste version v{quote.latestVersion}</p>
+                                </div>
+                                <Button size="sm" onClick={() => setPreview(quote.acceptedRevision)}>Visa offert (PDF)</Button>
+                            </div>
+                            {!!quote.previousAccepted?.length && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                                <span className="text-text-muted">Tidigare godkända versioner</span>
+                                {quote.previousAccepted.map((entry, index) => <Button key={index} size="sm" onClick={() => setPreview(entry)}>v{entry.version} · PDF</Button>)}
+                            </div>}
+                            {preview && <Suspense fallback={<p>Laddar PDF…</p>}>
+                                <QuotePdfPreview quote={quote} ownerUid={project.sourceQuote.ownerUid} version={preview.version}
+                                    revisionId={preview.revisionId} onClose={() => setPreview(undefined)} />
+                            </Suspense>}
+                        </> : 'Godkänd offert är inte tillgänglig.'}
+                    </section>}
+                    <div className="grid min-w-0 items-start gap-5 text-xs font-semibold text-text-muted md:grid-cols-[minmax(0,1fr)_18rem]">
+                        <section className="grid min-w-0 gap-3 sm:grid-cols-2">
+                            <label className="sm:col-span-2">Projektnamn<input className={control} value={title} onChange={event => setTitle(event.target.value)} /></label>
+                            <label>Ort<input className={control} value={city} onChange={e => setCity(e.target.value)}/></label>
+                            <label>Produkt eller uppdrag<input className={control} value={product} onChange={e => setProduct(e.target.value)}/></label>
+                            <label>Kontaktperson<input className={control} value={contact} onChange={event => setContact(event.target.value)} /></label>
+                            <label>Telefon<input type="tel" className={control} value={phone} onChange={e => setPhone(e.target.value)}/></label>
+                            <label>E-post<input className={control} type="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
+                            <label>Adress<input className={control} value={address} onChange={e => setAddress(e.target.value)}/></label>
+                            <label className="sm:col-span-2">Interna anteckningar<textarea rows={2} className={control} value={notes} onChange={e => setNotes(e.target.value)}/></label>
+                            <div className="sm:col-span-2">
+                                <div className="flex items-center justify-between text-sm text-text">
+                                    <span>Checklista · {completed}/{checklist.length}</span>
+                                    {projectType && projectType !== 'Internt' && <Button size="sm" variant="ghost" onClick={() => {
+                                        const added = templateFor(projectType).filter(item => !checklist.some(t => t.text === item.text));
+                                        setChecklist([...checklist, ...added]);
+                                    }}>Fyll på från mall</Button>}
+                                </div>
+                                <progress className="my-2 h-1.5 w-full accent-action" max={checklist.length || 1} value={completed}/>
+                                {checklist.map((item, index) => <div key={index} className="flex items-center justify-between gap-2">
+                                    <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-normal text-text">
+                                        <input type="checkbox" className="size-4 shrink-0 accent-action" checked={item.done} onChange={() =>
+                                            setChecklist(checklist.map((t,i) => i === index ? {...item,done:!item.done} : t))}/>
+                                        <span className={item.done ? 'break-all text-text-muted line-through' : 'break-all'}>{item.text}</span>
+                                    </label>
+                                    <Button size="sm" variant="ghost" aria-label={'Ta bort ' + item.text}
+                                        onClick={() => setChecklist(checklist.filter((_,i) => i !== index))}>×</Button>
+                                </div>)}
+                                <div className="mt-2 flex items-center gap-2">
+                                    <input aria-label="Ny uppgift" className={control} placeholder="Ny uppgift" value={task} onChange={e => setTask(e.target.value)}
+                                        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addTask(); } }}/>
+                                    <Button aria-label="Lägg till uppgift" onClick={addTask} disabled={!task.trim()}><IconPlus size={16}/></Button>
+                                </div>
+                            </div>
+                        </section>
+                        <section className="grid min-w-0 gap-3 rounded-panel border border-border bg-surface p-3">
+                            <label>Projekttyp<select className={control} value={projectType} onChange={e => {
+                                const type = e.target.value as PlannerProjectType;
+                                if (!checklist.length || (creating && JSON.stringify(checklist) === JSON.stringify(templateFor(projectType)))) {
+                                    setChecklist(templateFor(type));
+                                }
+                                setType(type);
+                            }}>{!projectType && <option value="">Ej angiven</option>}{projectTypes.map(type => <option key={type}>{type}</option>)}</select></label>
+                            <label>Planerad vecka<input className={control} type="week" value={week} onChange={event => selectWeek(event.target.value)} /></label>
+                            <label>Datum (valfritt)<input className={control} type="date" value={date} onChange={e => {
+                                if (e.target.value) selectWeek(dateWeek(e.target.value));
+                                setDate(e.target.value);
+                            }}/></label>
+                            {invalidWeek && <p className="text-warning-text">Ange år och vecka, till exempel 2027-W03.</p>}
+                            {status === 'scheduled' && !week && <p className="text-warning-text">Välj en vecka för det planerade projektet.</p>}
+                            <label>Projektstatus<select className={control} value={status} onChange={event => selectStatus(event.target.value as ProjectStatus)}>
+                                {Object.entries(projectStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                            </select></label>
+                            <label>Bokningsstatus<select className={control} value={effectiveBooking} disabled={!week || reset} onChange={e => setBooking(e.target.value as BookingStatus)}>
+                                {Object.entries(bookings).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+                            </select></label>
+                            {reset && <p role="status" className="text-warning-text">Ändringen tar bort den tidigare bekräftelsen.</p>}
+                            <label>Etablerare<select className={control} value={contractor} onChange={event => setContractor(normalizePlannerContractor(event.target.value))}>
+                                {CONTRACTOR_OPTIONS.map(option => <option key={option} value={option}>{option || 'Ingen etablerare'}</option>)}
+                            </select></label>
+                            <label>Ansvarig<select className={control} value={responsible} onChange={e => {
+                                const next = changeLead({assignees, responsible}, e.target.value);
+                                setLead(next.responsible);
+                                setAssignees(next.assignees);
+                            }}>
+                                <option value="">Ej tilldelad</option>
+                                {PLANNER_ASSIGNEE_OPTIONS.map(o => <option key={o.email} value={o.email}>{o.label}</option>)}
+                            </select></label>
+                            <label>Prioritet<select className={control} value={priority} onChange={event => setPriority(normalizePlannerPriority(event.target.value))}>
+                                {PRIORITY_OPTIONS.map(option => <option key={option}>{option}</option>)}
+                            </select></label>
+                        </section>
+                    </div>
                     <div className="flex flex-col gap-2">
                         <p id="planner-assignee-pool-label" className="m-0 text-xs font-semibold uppercase tracking-wider text-text-muted">
                             {'Tillg\u00E4ngliga anv\u00E4ndare'}
@@ -819,7 +756,7 @@ export function ProjectDetailsModal({ project, onClose, onSave }: ProjectDetails
 
                     <div className="flex flex-col gap-2">
                         <p id="planner-assignee-selected-label" className="m-0 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                            {'Tilldelade anv\u00E4ndare'}
+                            Ansvarig och medverkande
                         </p>
                         <div
                             role="group"
@@ -827,7 +764,7 @@ export function ProjectDetailsModal({ project, onClose, onSave }: ProjectDetails
                             onDragOver={handleAssigneeDragOver}
                             onDragLeave={handleAssigneeDragLeave}
                             onDrop={handleAssigneeDrop}
-                            className={`min-h-24 rounded-panel border border-dashed p-3 transition-colors ${isAssigneeDragOver ? 'border-action bg-action-soft' : 'border-border bg-surface'}`}
+                            className={`min-h-14 rounded-panel border border-dashed p-3 transition-colors ${isAssigneeDragOver ? 'border-action bg-action-soft' : 'border-border bg-surface'}`}
                             data-testid="planner-assignee-dropzone"
                         >
                             {assignees.length > 0 ? (
@@ -838,7 +775,7 @@ export function ProjectDetailsModal({ project, onClose, onSave }: ProjectDetails
                                             className="inline-flex items-center gap-2 rounded-full border border-action/35 bg-action-soft px-3 py-1 text-xs font-semibold text-action-soft-text"
                                             title={assignee}
                                         >
-                                            <span>{getPlannerAssigneeLabel(assignee)}</span>
+                                            <span>{getPlannerAssigneeLabel(assignee)}{responsible === assignee && ' · Ansvarig'}</span>
                                             <button
                                                 type="button"
                                                 onClick={() => setAssignees((current) => removePlannerAssignee(current, assignee))}
@@ -859,53 +796,8 @@ export function ProjectDetailsModal({ project, onClose, onSave }: ProjectDetails
                         </div>
                     </div>
 
-                    <div className="flex flex-col gap-1.5">
-                        <label htmlFor="planner-project-address" className="text-xs font-semibold uppercase tracking-wider text-text-muted">Adress</label>
-                        <input
-                            id="planner-project-address"
-                            name="projectAddress"
-                            type="text"
-                            autoComplete="street-address"
-                            value={address}
-                            onChange={(event) => setAddress(event.target.value)}
-                            placeholder="Gatunamn 1 123..."
-                            className="rounded-control border border-control-border bg-input px-3 py-2 text-sm text-text"
-                        />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                        <label htmlFor="planner-project-phone" className="text-xs font-semibold uppercase tracking-wider text-text-muted">Telefon</label>
-                        <input
-                            id="planner-project-phone"
-                            name="projectPhone"
-                            type="tel"
-                            autoComplete="tel"
-                            value={phone}
-                            onChange={(event) => setPhone(event.target.value)}
-                            placeholder="070-123 45 67..."
-                            className="rounded-control border border-control-border bg-input px-3 py-2 text-sm text-text"
-                        />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                        <label htmlFor="planner-project-notes" className="text-xs font-semibold uppercase tracking-wider text-text-muted">Anteckningar / Offertlänk</label>
-                        <textarea
-                            id="planner-project-notes"
-                            name="projectNotes"
-                            value={notes}
-                            onChange={(event) => setNotes(event.target.value)}
-                            placeholder="Mer information..."
-                            rows={4}
-                            className="resize-none rounded-control border border-control-border bg-input px-3 py-2 text-sm text-text"
-                        />
-                        {project.createdBy && (
-                            <p className="text-[10px] text-text-secondary m-0 mt-2 italic">
-                                Skapad av: {project.createdBy}
-                            </p>
-                        )}
-                    </div>
+                    {project.createdBy && <p className="text-xs text-text-muted">Skapad av {project.createdBy}</p>}
                 </div>
-
         </Modal>
     );
 }

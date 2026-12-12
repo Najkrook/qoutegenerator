@@ -628,8 +628,10 @@ describe('UI text smoke', () => {
         const html = renderWithProviders(<Planner onBack={() => {}} />);
 
         expect(html).toContain('Projektplanerare');
-        expect(html).toContain('Ingen etablerare');
-        expect(html).toContain('Lägg till');
+        expect(html).toContain('Vunna offerter');
+        expect(html).toContain('Kräver granskning');
+        expect(html).toContain('Nytt projekt');
+        expect(html).toContain('Lägg till projekt');
         expect(html).toContain('Laddar projekt...');
     });
 
@@ -648,9 +650,10 @@ describe('UI text smoke', () => {
 
         const html = renderWithProviders(<Planner onBack={() => {}} />);
 
-        expect(html).toContain('overflow-y-auto');
+        expect(html).toContain('overflow-x-auto');
         expect(html).not.toContain('2025-W43');
-        expect(html).toContain('Denna vecka (2026-W17)');
+        expect(html).toContain('data-column="2026-W17"');
+        expect(html).toContain('Denna vecka');
         expect(html).toContain('2026-W25');
 
         vi.useRealTimers();

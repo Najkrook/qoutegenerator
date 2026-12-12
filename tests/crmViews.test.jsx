@@ -5,6 +5,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
+vi.mock('../src/services/quoteRepositoryClient', () => ({ quoteRepository: {
+    getQuoteLatestRevision: async () => ({ metadata: { quoteNumber: '2026-100' } }),
+    getQuoteRevisions: async () => [2, 1].map(version => ({ version, revisionId: 'r' + version, savedAtMs: Date.now() }))
+} }));
+
 const repositoryMocks = vi.hoisted(() => ({
     getCompany: vi.fn(),
     getContact: vi.fn(),
@@ -615,9 +620,13 @@ describe('CRM views', () => {
         fireEvent.click(within(editDialog).getByRole('button', { name: 'Avbryt' }));
 
         fireEvent.change(stage, { target: { value: 'won' } });
+        await screen.findByRole('option', { name: /v2 ·/ });
+        expect(workflowMocks.changeCrmDealStageWithQuote).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText('Godkänd offertversion'), { target: { value: 'r1' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Bekräfta version' }));
         await waitFor(() => expect(stage.value).toBe('won'));
         expect(workflowMocks.changeCrmDealStageWithQuote).toHaveBeenCalledWith(expect.objectContaining({
-            dealId: 'deal-2', stage: 'won'
+            dealId: 'deal-2', stage: 'won', acceptance: { version: 1, revisionId: 'r1' }
         }));
         expect(repositoryMocks.updateDeal).not.toHaveBeenCalled();
     });

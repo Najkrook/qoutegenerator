@@ -57,7 +57,7 @@ import {
     setDoc
 } from './firebase';
 import { safeLogActivity } from './activityLogService';
-import { buildQuoteSearchText, normalizeQuoteStatus } from './quoteRepository';
+import { buildQuoteSearchText, lifecyclePatch, normalizeQuoteMetadata, normalizeQuoteStatus } from './quoteRepository';
 
 export const CRM_COLLECTIONS = {
     companies: 'crm_companies',
@@ -1022,17 +1022,25 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
             });
 
             let quoteWrite: { ref: CrmDocRef; payload: UnknownRecord } | null = null;
-            if ((stage === 'won' || stage === 'lost') && deal.quoteOwnerUid && deal.quoteId) {
+            if (input.acceptance && (!deal.quoteOwnerUid || !deal.quoteId ||
+                (input.expectedQuote && (deal.quoteId !== input.expectedQuote.quoteId || deal.quoteOwnerUid !== input.expectedQuote.ownerUid)))) {
+                throw new Error('Offertkopplingen har ändrats.');
+            }
+            if ((stage === 'won' || stage === 'lost' || current.stage === 'won') && deal.quoteOwnerUid && deal.quoteId) {
                 const quoteRef = makeDoc(dbRef, 'users', deal.quoteOwnerUid, 'quotes', deal.quoteId);
                 const quoteSnapshot = await reader(quoteRef);
+                if (!quoteSnapshot.exists() && stage === 'won') throw new Error('Offerten saknas.');
                 if (quoteSnapshot.exists()) {
                     const quoteRaw = toRecord(quoteSnapshot.data());
+                    if (quoteRaw.crmDealId && quoteRaw.crmDealId !== dealId) throw new Error('Offertkopplingen har ändrats.');
+                    const status = stage === 'won' || stage === 'lost' ? stage : 'sent';
                     quoteWrite = {
                         ref: quoteRef,
                         payload: {
-                            status: stage,
+                            ...lifecyclePatch(normalizeQuoteMetadata(deal.quoteId, quoteRaw), status, input.acceptance, deal.updatedAtMs),
+                            status,
                             crmDealId: deal.id,
-                            searchText: buildQuoteSearchText({ ...quoteRaw, status: stage }),
+                            searchText: buildQuoteSearchText({ ...quoteRaw, status }),
                             updatedAtMs: deal.updatedAtMs
                         }
                     };
@@ -1388,6 +1396,7 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
         options: {
             quoteStage: CrmDealStage | null;
             quoteStatus?: string;
+            acceptance?: CrmSyncDealFromQuoteInput['acceptance'];
             syncStageFromQuote?: boolean;
             allowRelink?: boolean;
         }
@@ -1492,6 +1501,7 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
             if (quoteStatus) {
                 const status = quoteStatus;
                 await writer(quoteRef, {
+                    ...lifecyclePatch(normalizeQuoteMetadata(link.quoteId, quoteRaw), status, options.acceptance, deal.updatedAtMs),
                     crmDealId: dealId,
                     status,
                     searchText: buildQuoteSearchText({ ...quoteRaw, status }),
@@ -1611,6 +1621,7 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
             writeQuoteLink(input, {
                 quoteStage: getCrmStageForQuoteStatus(input.quoteStatus),
                 quoteStatus: input.quoteStatus,
+                acceptance: input.acceptance,
                 syncStageFromQuote: true
             }),
         unlinkDealFromQuote

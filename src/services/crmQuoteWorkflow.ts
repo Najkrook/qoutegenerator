@@ -1,8 +1,9 @@
-import type { QuoteMetadata } from '../types/contracts';
+import type { AcceptedRevision, QuoteMetadata } from '../types/contracts';
 import type { CrmActor, CrmDeal, CrmDealStage } from '../types/crm';
 import { crmRepository } from './crmRepository';
 
 interface SyncCrmDealFromQuoteInput {
+    acceptance?: AcceptedRevision;
     metadata: Pick<
         QuoteMetadata,
         'quoteId' | 'quoteNumber' | 'latestRevisionId' | 'latestVersion' | 'totalSek' | 'status' | 'crmDealId'
@@ -12,6 +13,8 @@ interface SyncCrmDealFromQuoteInput {
 }
 
 interface ChangeCrmDealStageWithQuoteInput {
+    expectedQuote?: import('../types/contracts').QuoteReference;
+    acceptance?: AcceptedRevision;
     dealId: string;
     stage: CrmDealStage;
     lostReason?: string;
@@ -20,6 +23,7 @@ interface ChangeCrmDealStageWithQuoteInput {
 
 export async function syncCrmDealFromQuote({
     metadata,
+    acceptance,
     quoteOwnerUid,
     actor
 }: SyncCrmDealFromQuoteInput): Promise<CrmDeal | null> {
@@ -37,6 +41,7 @@ export async function syncCrmDealFromQuote({
         quoteVersion: metadata.latestVersion || null,
         valueSek: Number(metadata.totalSek) || 0,
         quoteStatus: metadata.status,
+        acceptance,
         user: actor
     });
 }
@@ -45,6 +50,8 @@ export async function changeCrmDealStageWithQuote({
     dealId,
     stage,
     lostReason,
+    expectedQuote,
+    acceptance,
     actor
 }: ChangeCrmDealStageWithQuoteInput): Promise<CrmDeal> {
     const currentDeal = await crmRepository.getDeal(dealId);
@@ -60,6 +67,8 @@ export async function changeCrmDealStageWithQuote({
         dealId,
         stage,
         lostReason,
+        expectedQuote,
+        acceptance,
         actor
     });
 }

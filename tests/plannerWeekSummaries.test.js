@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { normalizeQuoteMetadata } from '../src/services/quoteRepository';
+import { needsPlanning, projectIdFor, projectStatus } from '../src/services/projectPlanning';
 import { buildPlannerWeekSummaries, getWeekCompletionTone } from '../src/views/Planner';
 
 function createPlannerProject(overrides = {}) {
@@ -29,6 +31,29 @@ describe('planner week summaries', () => {
         expect(summaries.some((summary) => summary.week === '2026-W16')).toBe(false);
         expect(summaries.some((summary) => summary.week === '2026-W17')).toBe(true);
         expect(summaries.some((summary) => summary.week === '2026-W25')).toBe(true);
+    });
+
+    it('keeps unscheduled work outside weeks and shows cancelled weeks without counting cancellations', () => {
+        const rows = ['invoice', 'closed', 'cancelled'].map(status => createPlannerProject({ status }));
+        rows.push(createPlannerProject({ week: '', status: 'waiting' }));
+        rows.push(createPlannerProject({ week: '2025-W50', status: 'cancelled' }));
+        const summaries = buildPlannerWeekSummaries(rows, new Date('2026-04-22T12:00:00Z'));
+        expect(summaries.find(s => s.week === '2026-W17')).toMatchObject({ doneCount: 2, totalCount: 2, completionRatio: 1 });
+        expect(summaries.find(s => s.week === '2025-W50')).toMatchObject({ totalCount: 0 });
+        expect(summaries.some(s => !s.week)).toBe(false);
+        expect(projectStatus({ done: true })).toBe('closed');
+        expect(projectStatus({ done: false, week: '2026-W01' })).toBe('scheduled');
+        expect(projectStatus({ done: false })).toBe('unscheduled');
+    });
+
+    it('admits only newly confirmed internal sales to the queue and isolates owners', () => {
+        const data = { status: 'won', originType: 'internal', acceptedRevision: { revisionId: 'r1', version: 1 } };
+        expect(needsPlanning(normalizeQuoteMetadata('q1', data))).toBe(true);
+        for (const patch of [{ status: 'lost' }, { originType: 'retailer' }, { originType: undefined },
+            { retailerName: 'Retailer' }, { planningDismissed: true }, { acceptedRevision: null }]) {
+            expect(needsPlanning(normalizeQuoteMetadata('q1', { ...data, ...patch }))).toBe(false);
+        }
+        expect(projectIdFor({ ownerUid: 'a_b', quoteId: 'c' })).not.toBe(projectIdFor({ ownerUid: 'a', quoteId: 'b_c' }));
     });
 
     it('builds per-week counts and completion ratios for badge summaries', () => {

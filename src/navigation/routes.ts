@@ -77,6 +77,10 @@ export function withQuoteRouteContext(
     return search ? `${path}?${search}` : path;
 }
 
+export function buildPlannerQuotePath({ ownerUid, quoteId }: { ownerUid: string; quoteId: string }) {
+    return APP_PATHS[APP_ROUTE_IDS.planner] + '?' + new URLSearchParams({ ownerUid, quoteId });
+}
+
 export const APP_PATHS: Record<AppRouteId, string> = Object.freeze({
     [APP_ROUTE_IDS.login]: '/login',
     [APP_ROUTE_IDS.dashboard]: '/',

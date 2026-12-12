@@ -1,6 +1,8 @@
 import React, { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { confirmAction, notifySuccess } from '../../services/notificationService';
+import { QuoteAcceptance, PlannerLink } from '../../components/features/QuoteAcceptance';
+import type { AcceptedRevision } from '../../types/contracts';
 import { changeCrmDealStageWithQuote } from '../../services/crmQuoteWorkflow';
 import { crmRepository, deriveDealActivityDates } from '../../services/crmRepository';
 import { useAuth } from '../../store/AuthContext';
@@ -55,6 +57,7 @@ function CrmDealDetailView({ dealId }: { dealId: string }) {
     const [editOpen, setEditOpen] = useState(false);
     const [activityMode, setActivityMode] = useState<'log' | 'follow-up' | null>(null);
     const [lostReasonOpen, setLostReasonOpen] = useState(false);
+    const [accepting, setAccepting] = useState(false);
     const [lostReason, setLostReason] = useState('');
     const [saving, setSaving] = useState(false);
     const [changingStage, setChangingStage] = useState(false);
@@ -170,8 +173,12 @@ function CrmDealDetailView({ dealId }: { dealId: string }) {
         }
     };
 
-    const handleStageChange = async (stage: CrmDealStage, reason?: string): Promise<void> => {
+    const handleStageChange = async (stage: CrmDealStage, reason?: string, acceptance?: AcceptedRevision): Promise<void> => {
         if (!data.deal || changingStage || stage === data.deal.stage) return;
+        if (stage === 'won' && data.deal.quoteId && !acceptance) {
+            setAccepting(true);
+            return;
+        }
         if (stage === 'lost' && !reason) {
             setMutationError('');
             setLostReason(data.deal.lostReason || '');
@@ -186,6 +193,7 @@ function CrmDealDetailView({ dealId }: { dealId: string }) {
                 dealId: data.deal.id,
                 stage,
                 lostReason: stage === 'lost' ? reason?.trim() : undefined,
+                ...(acceptance && { acceptance, expectedQuote: { ownerUid: data.deal.quoteOwnerUid, quoteId: data.deal.quoteId } }),
                 actor: getCrmActor(user)
             });
             updateData((current) => ({ ...current, deal: updatedDeal }));
@@ -359,6 +367,7 @@ function CrmDealDetailView({ dealId }: { dealId: string }) {
                                                 {deal.quoteVersion ? `Version ${deal.quoteVersion}` : 'Senaste sparade version'}
                                             </p>
                                         </div>
+                                        {deal.stage === 'won' && deal.quoteOwnerUid && <PlannerLink quoteId={deal.quoteId} ownerUid={deal.quoteOwnerUid} />}
                                         <Link to={buildQuoteHistoryUrl(deal)} className={primaryButtonClass}>
                                             Öppna offert
                                         </Link>
@@ -473,6 +482,12 @@ function CrmDealDetailView({ dealId }: { dealId: string }) {
                     </div>
                 </form>
             </CrmModal>
+            {accepting && data.deal && <QuoteAcceptance ownerUid={data.deal.quoteOwnerUid} quoteId={data.deal.quoteId}
+                onClose={() => setAccepting(false)}
+                onConfirm={choice => {
+                    setAccepting(false);
+                    void handleStageChange('won', undefined, choice);
+                }} />}
         </CrmShell>
     );
 }

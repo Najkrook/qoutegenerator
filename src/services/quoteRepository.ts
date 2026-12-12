@@ -4,6 +4,7 @@ import type {
     CustomerInfo,
     FirestoreDocRef,
     CreateQuoteInput,
+    AcceptedRevision,
     GetQuoteRevisionByVersionInput,
     GetAllUsersQuotesInput,
     GetQuoteLatestRevisionInput,
@@ -205,6 +206,27 @@ export function buildQuoteSearchText({
         .join(' ');
 }
 
+export function readAcceptance(raw: unknown): AcceptedRevision | undefined {
+    const { revisionId, version } = toRecord(raw);
+    if (typeof revisionId !== 'string' || !revisionId || revisionId.includes('/') || !Number.isInteger(version) || Number(version) < 1) return;
+    return { revisionId, version: Number(version) };
+}
+
+export function lifecyclePatch(current: Partial<QuoteMetadata>, status: QuoteStatus, acceptance: AcceptedRevision | undefined, now: number) {
+    const existing = current.acceptedRevision;
+    if (status === 'won') {
+        const selected = readAcceptance(acceptance);
+        if (!selected || (existing && (existing.revisionId !== selected.revisionId || existing.version !== selected.version))) {
+            throw new Error('Bekräfta den godkända offertversionen.');
+        }
+        return { acceptedRevision: selected };
+    }
+    if (existing && current.status !== status && ['sent', 'draft', 'lost'].includes(status)) {
+        return { reviewAtMs: Math.max(now, (current.reviewAtMs || 0) + 1) };
+    }
+    return {};
+}
+
 export function normalizeQuoteMetadata(quoteId: string, raw: RawQuoteMetadataDoc | unknown = {}): QuoteMetadata {
     const safeRaw = toRecord<RawQuoteMetadataDoc>(raw);
     const fallbackState = toRecord(safeRaw.state);
@@ -241,6 +263,11 @@ export function normalizeQuoteMetadata(quoteId: string, raw: RawQuoteMetadataDoc
         reference,
         customerReference,
         status,
+        acceptedRevision: readAcceptance(safeRaw.acceptedRevision),
+        previousAccepted: Array.isArray(safeRaw.previousAccepted) ? safeRaw.previousAccepted.map(readAcceptance).filter(Boolean) : [],
+        planningDismissed: safeRaw.planningDismissed === true,
+        confirmedInternal: safeRaw.originType === 'internal' && !safeRaw.retailerName && fallbackState.originType !== 'retailer',
+        reviewAtMs: Number(safeRaw.reviewAtMs) || 0,
         createdAtMs,
         updatedAtMs,
         savedBy: String(safeRaw.savedBy || ''),
@@ -318,7 +345,9 @@ function buildQuoteMetadata({
     const safeCustomerInfo = toRecord<RawPersistedCustomerInfo>(customerInfo);
     const safeSummary = toRecord<RawQuoteSummary>(summary);
     const existingMetadata = toRecord<Partial<QuoteMetadata>>(existing);
-    const normalizedStatus = normalizeQuoteStatus(status || existingMetadata.status);
+    const normalizedStatus = normalizeQuoteStatus(existingMetadata.acceptedRevision || existingMetadata.status === 'won'
+        ? existingMetadata.status
+        : status === 'won' ? existingMetadata.status : status || existingMetadata.status);
     const company = String(safeCustomerInfo.company || existingMetadata.company || '');
     const customerName = String(company || safeCustomerInfo.name || existingMetadata.customerName || existingMetadata.company || 'Okand kund');
     const normalizedQuoteNumber = quoteNumber !== undefined
@@ -338,6 +367,7 @@ function buildQuoteMetadata({
 
     return {
         quoteId,
+        acceptedRevision: existingMetadata.acceptedRevision,
         ownerUid: String(existingMetadata.ownerUid || ownerUid),
         quoteNumber: normalizedQuoteNumber,
         quoteDateKey: normalizedQuoteDateKey,
@@ -425,7 +455,7 @@ function bindCrmIssueToRevision(
     return { ...issue, revisionId, quoteVersion };
 }
 
-function normalizeQuoteRevision(
+export function normalizeQuoteRevision(
     quoteId: string,
     revisionId: string,
     raw: RawQuoteRevisionDoc | unknown = {},
@@ -924,8 +954,9 @@ export function createQuoteRepository(deps: QuoteRepositoryDeps = {} as QuoteRep
         let snap;
 
         try {
-            snap = await getDocs(query(revisionsRef, orderBy('version', 'desc'), limit(maxRows)));
-        } catch {
+            snap = limitRows === 0 ? await getDocs(revisionsRef) : await getDocs(query(revisionsRef, orderBy('version', 'desc'), limit(maxRows)));
+        } catch (error) {
+            if (limitRows === 0) throw error;
             snap = await getDocs(query(revisionsRef, orderBy('savedAtMs', 'desc'), limit(maxRows)));
         }
 
@@ -1028,47 +1059,36 @@ export function createQuoteRepository(deps: QuoteRepositoryDeps = {} as QuoteRep
         return normalizeQuoteRevision(quoteId, match.id || '', match.data() || {});
     }
 
-    async function updateQuoteStatus({ userId, quoteId, status }: UpdateQuoteStatusInput): Promise<QuoteMetadata> {
+    async function updateQuoteStatus({ userId, quoteId, status, acceptance }: UpdateQuoteStatusInput): Promise<QuoteMetadata> {
         if (!userId || !quoteId) throw new Error('userId and quoteId are required.');
         const quoteRef = quoteDocRef(userId, quoteId);
+        const patch = (raw: unknown) => {
+            const existing = normalizeQuoteMetadata(quoteId, raw);
+            const next = normalizeQuoteStatus(status);
+            const updatedAtMs = Date.now();
+            const updates = {
+                ...lifecyclePatch(existing, next, acceptance, updatedAtMs),
+                status: next,
+                updatedAtMs,
+                searchText: buildQuoteSearchText({ ...existing, status: next })
+            };
+            return { updates, metadata: { ...existing, ...updates } };
+        };
+        if (typeof runTransaction === 'function') {
+            return runTransaction<QuoteMetadata>(db, async transaction => {
+                const snap = await transaction.get(quoteRef);
+                if (!snap.exists()) throw new Error('Quote not found.');
+                const result = patch(snap.data());
+                transaction.set(quoteRef, result.updates, { merge: true });
+                return result.metadata;
+            });
+        }
         const snap = await getDoc(quoteRef);
         if (!snap.exists()) throw new Error('Quote not found.');
-
-        const existing = normalizeQuoteMetadata(quoteId, snap.data() || {});
-        const normalizedStatus = normalizeQuoteStatus(status);
-        const updatedAtMs = Date.now();
-        const searchText = buildQuoteSearchText({
-            customerName: existing.customerName,
-            company: existing.company,
-            reference: existing.reference,
-            customerReference: existing.customerReference,
-            status: normalizedStatus
-        });
-
-        if (typeof updateDoc === 'function') {
-            await updateDoc(quoteRef, {
-                status: normalizedStatus,
-                updatedAtMs,
-                searchText
-            });
-        } else {
-            await setDoc(
-                quoteRef,
-                {
-                    status: normalizedStatus,
-                    updatedAtMs,
-                    searchText
-                },
-                { merge: true }
-            );
-        }
-
-        return {
-            ...existing,
-            status: normalizedStatus,
-            updatedAtMs,
-            searchText
-        };
+        const result = patch(snap.data());
+        if (updateDoc) await updateDoc(quoteRef, result.updates);
+        else await setDoc(quoteRef, result.updates, { merge: true });
+        return result.metadata;
     }
 
     async function updateQuoteCrmSynchronizationIssue({
@@ -1122,6 +1142,8 @@ export function createQuoteRepository(deps: QuoteRepositoryDeps = {} as QuoteRep
         if (!userId || !quoteId) throw new Error('userId and quoteId are required.');
         const quoteRef = quoteDocRef(userId, quoteId);
         const revisionsRef = revisionsCollectionRef(userId, quoteId);
+        const quote = await getDoc(quoteRef);
+        if (quote.exists() && toRecord(quote.data()).acceptedRevision) throw new Error('Arkivera den godkända offerten i stället.');
         const revisionsSnap = await getDocs(revisionsRef);
 
         if (typeof writeBatch === 'function') {

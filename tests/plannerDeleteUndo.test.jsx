@@ -8,8 +8,13 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const firebaseMocks = vi.hoisted(() => ({
     db: {},
+    onSnapshot: vi.fn((ref, next) => {
+        next(ref ? firebaseMocks.projects : { docs: [] });
+        return () => {};
+    }),
+    collectionGroup: vi.fn(),
     collection: vi.fn(() => ({})),
-    getDocs: vi.fn(async () => ({
+    projects: {
         docs: [{
             id: 'planner-1',
             data: () => ({
@@ -26,7 +31,7 @@ const firebaseMocks = vi.hoisted(() => ({
                 assignees: []
             })
         }]
-    })),
+    },
     addDoc: vi.fn(async () => ({ id: 'planner-2' })),
     deleteDoc: vi.fn(async () => {}),
     doc: vi.fn(() => ({})),
@@ -96,7 +101,7 @@ beforeEach(() => {
     notificationMocks.notifyAction.mockReset();
     notificationMocks.notifyAction.mockReturnValue('toast-1');
     notificationMocks.notifyError.mockReset();
-    firebaseMocks.getDocs.mockClear();
+    firebaseMocks.onSnapshot.mockClear();
     firebaseMocks.deleteDoc.mockClear();
     firebaseMocks.updateDoc.mockClear();
     Element.prototype.scrollIntoView = vi.fn();

@@ -167,6 +167,8 @@ describe('Offerter redesign', () => {
         fireEvent.click(tile('Skickade'));
         mocks.repository.updateQuoteStatus.mockRejectedValueOnce(new Error('offline'));
         change('Status för Projekt 1', 'won');
+        await screen.findByRole('option', { name: /v1 ·/ });
+        fireEvent.click(screen.getByRole('button', { name: 'Bekräfta version' }));
         await waitFor(() => expect(mocks.error).toHaveBeenCalled());
         expect(screen.getByLabelText('Status för Projekt 1').value).toBe('sent');
     });
@@ -245,6 +247,9 @@ describe('Offerter redesign', () => {
         mocks.auth.canViewEverything = true;
         mocks.repository.getUserQuotes.mockResolvedValue([row('1', { crmDealId: 'deal-1' })]);
         mount(); await ready(); change('Status för Projekt 1', 'won');
+        await screen.findByRole('option', { name: /v1 ·/ });
+        expect(mocks.sync).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Bekräfta version' }));
         await waitFor(() => expect(mocks.sync).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ crmDealId: 'deal-1', status: 'won' }), quoteOwnerUid: 'user-1' })));
         expect(mocks.repository.updateQuoteStatus).not.toHaveBeenCalled();
     });

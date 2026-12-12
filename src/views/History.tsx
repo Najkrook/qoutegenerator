@@ -11,6 +11,8 @@ import { db, collection, getDocs } from '../services/firebase';
 import { getErrorMessage } from '../utils/runtime';
 import { buildQuoteRevisionLink, parseQuoteRevisionLinkParams } from '../navigation/quoteLinks';
 import { buildHistoryOpenQuotePayload } from './historyPayload';
+import { QuoteAcceptance } from '../components/features/QuoteAcceptance';
+import type { AcceptedRevision } from '../types/contracts';
 import { QuotePdfPreview } from '../components/features/QuotePdfPreview';
 import type { QuotePreparationAudience } from '../services/quotePreparation';
 import type {
@@ -24,6 +26,7 @@ type HistoryOwnerSelection = '__mine__' | '__all__' | string;
 
 export function History({ onBack, onOpenQuote, onStartQuote }: HistoryProps) {
     const { user, canAccessQuoteHistory, canViewEverything, canStartQuote, isRetailer, retailer } = useAuth();
+    const [decision, setDecision] = useState<{ quote: HistoryQuoteRow; correcting: boolean } | null>(null);
     const [pdfPreview, setPdfPreview] = useState<{
         quote: HistoryQuoteRow;
         ownerUid: string;
@@ -365,7 +368,11 @@ export function History({ onBack, onOpenQuote, onStartQuote }: HistoryProps) {
         }
     };
 
-    const handleStatusChange = async (quote: HistoryQuoteRow, nextStatus: string): Promise<void> => {
+    const handleStatusChange = async (quote: HistoryQuoteRow, nextStatus: string, acceptance?: AcceptedRevision): Promise<void> => {
+        if (nextStatus === 'won' && !acceptance) {
+            setDecision({ quote, correcting: false });
+            return;
+        }
         if (!quoteLifecycleEnabled || !user?.uid) return;
 
         const ownerUid = getQuoteOwnerUid(quote);
@@ -375,6 +382,7 @@ export function History({ onBack, onOpenQuote, onStartQuote }: HistoryProps) {
                 const normalizedStatus = normalizeQuoteStatus(nextStatus);
                 const { syncCrmDealFromQuote } = await import('../services/crmQuoteWorkflow');
                 await syncCrmDealFromQuote({
+                    acceptance,
                     metadata: {
                         ...quote,
                         status: normalizedStatus
@@ -388,13 +396,15 @@ export function History({ onBack, onOpenQuote, onStartQuote }: HistoryProps) {
                 updated = {
                     ...quote,
                     status: normalizedStatus,
+                    acceptedRevision: acceptance || quote.acceptedRevision,
                     updatedAtMs: Date.now()
                 };
             } else {
                 updated = await quoteRepository.updateQuoteStatus({
                     userId: ownerUid,
                     quoteId: quote.quoteId,
-                    status: nextStatus
+                    status: nextStatus,
+                    ...(acceptance && { acceptance })
                 });
             }
             updateQuoteRows(quote, updated);
@@ -647,9 +657,24 @@ export function History({ onBack, onOpenQuote, onStartQuote }: HistoryProps) {
                         openRevision: (quote, revisionId) => { void runAction(quote, () => openSpecificRevision(quote, revisionId)); },
                         duplicate: (quote) => { void runAction(quote, () => duplicateQuote(quote)); },
                         remove: (quote) => { void runAction(quote, () => deleteQuote(quote)); },
+                        correct: (quote) => setDecision({ quote, correcting: true }),
                         repair: (quote) => { void runAction(quote, () => handleCrmRepair(quote)); },
                         status: (quote, status) => { void runAction(quote, () => handleStatusChange(quote, status)); }
                     }} />}
+            {decision && <QuoteAcceptance ownerUid={getQuoteOwnerUid(decision.quote)} quoteId={decision.quote.quoteId}
+                correcting={decision.correcting} onClose={() => setDecision(null)}
+                onConfirm={choice => {
+                    const { quote, correcting } = decision;
+                    setDecision(null);
+                    void runAction(quote, async () => {
+                        if (!correcting) return handleStatusChange(quote, 'won', choice);
+                        if (!canViewEverything) return;
+                        const { changeAcceptance } = await import('../services/projectPlanning');
+                        const updated = await changeAcceptance({ ownerUid: getQuoteOwnerUid(quote), quoteId: quote.quoteId }, quote.acceptedRevision, choice);
+                        updateQuoteRows(quote, updated);
+                        notifySuccess('Godkänd version ändrad till v' + choice.version + '.');
+                    });
+                }} />}
             {pdfPreview && canAccessQuoteHistory && user?.uid && (canViewEverything || pdfPreview.ownerUid === user.uid) && (
                 <QuotePdfPreview key={`${pdfPreview.ownerUid}/${pdfPreview.quote.quoteId}/${pdfPreview.version ?? 'latest'}`} {...pdfPreview} onClose={() => setPdfPreview(null)} />
             )}

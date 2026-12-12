@@ -1,6 +1,7 @@
 import React, { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { IconCopy, IconDotsVertical, IconFileTypePdf, IconHistory, IconLink, IconTool, IconTrash } from '@tabler/icons-react';
+import { PlannerLink } from '../components/features/QuoteAcceptance';
 import { Button } from '../components/ui/Button';
 import { normalizeQuoteStatus } from '../services/quoteRepository';
 import type { HistoryQuoteRow, QuoteRevision, QuoteStatus } from '../types/contracts';
@@ -35,6 +36,7 @@ interface HistoryActions {
     openRevision: (quote: HistoryQuoteRow, revisionId: string) => void;
     duplicate: (quote: HistoryQuoteRow) => void;
     remove: (quote: HistoryQuoteRow) => void;
+    correct: (quote: HistoryQuoteRow) => void;
     repair: (quote: HistoryQuoteRow) => void;
     status: (quote: HistoryQuoteRow, status: string) => void;
 }
@@ -93,7 +95,9 @@ function MoreActions({ quote, canRepair, disabled, actions }: Pick<HistoryQuoteL
     const items = [
         { label: 'Duplicera', icon: IconCopy, action: actions.duplicate, danger: false },
         ...(canRepair && quote.crmSynchronizationIssue ? [{ label: 'Reparera CRM-länk', icon: IconTool, action: actions.repair, danger: false }] : []),
-        { label: 'Ta bort', icon: IconTrash, action: actions.remove, danger: true }
+        ...(canRepair && quote.status === 'won' && quote.acceptedRevision
+            ? [{ label: 'Ändra godkänd version', icon: IconHistory, action: actions.correct, danger: false }] : []),
+        ...(!quote.acceptedRevision ? [{ label: 'Ta bort', icon: IconTrash, action: actions.remove, danger: true }] : [])
     ];
 
     return <>
@@ -141,7 +145,7 @@ function QuoteActions({ quote, props }: { quote: HistoryQuoteRow; props: History
     const disabled = Boolean(props.pending[key]);
     const expanded = Boolean(props.visibleRevisions[key]);
     const openLabel = props.lifecycleEnabled ? 'Öppna senaste' : 'Öppna offert';
-    return <div className={`flex shrink-0 items-center gap-1.5 ${props.layout === 'table' ? 'flex-nowrap' : 'flex-wrap'}`} aria-label={`Åtgärder för ${historyQuoteTitle(quote)}`}>
+    return <div><div className={`flex shrink-0 items-center gap-1.5 ${props.layout === 'table' ? 'flex-nowrap' : 'flex-wrap'}`} aria-label={`Åtgärder för ${historyQuoteTitle(quote)}`}>
         <Button size="sm" variant="primary" aria-label={openLabel} disabled={disabled} onClick={() => props.actions.open(quote)}>
             {props.layout === 'table' ? 'Öppna' : openLabel}
         </Button>
@@ -157,6 +161,10 @@ function QuoteActions({ quote, props }: { quote: HistoryQuoteRow; props: History
             <IconHistory size={18} aria-hidden="true" />
         </Button>}
         <MoreActions quote={quote} disabled={disabled} canRepair={props.canRepair} actions={props.actions} />
+    </div>
+    {quote.acceptedRevision && <span className="mr-3 text-xs text-text-muted">Godkänd v{quote.acceptedRevision.version}</span>}
+    {props.canRepair && quote.status === 'won' && quote.originType === 'internal' && !quote.retailerName && quote.ownerUid &&
+        <PlannerLink ownerUid={quote.ownerUid} quoteId={quote.quoteId} />}
     </div>;
 }
 

@@ -5,7 +5,7 @@ import {
     assertSucceeds,
     initializeTestEnvironment
 } from '@firebase/rules-unit-testing';
-import { doc, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
 
 const projectId = 'quote-generator-quote-rules-test';
 const describeQuoteRules = process.env.FIRESTORE_EMULATOR_HOST ? describe : describe.skip;
@@ -112,8 +112,64 @@ describeQuoteRules('Quote Save Firestore rules', () => {
         });
     });
 
+    it('keeps old projects readable and limits board changes to admins and valid assignments', async () => {
+        const path = 'planner_projects/board';
+        const ref = doc(testEnv.authenticatedContext('admin-uid').firestore(), path);
+        const other = doc(testEnv.authenticatedContext('owner-uid').firestore(), path);
+        await assertSucceeds(setDoc(ref, { week: '', done: false, title: 'Leverans' }));
+        await assertFails(updateDoc(other, { projectType: 'Service' }));
+        await assertFails(updateDoc(ref, { booking: 'confirmed' }));
+        await assertSucceeds(updateDoc(ref, {
+            week: '2027-W01', status: 'scheduled', booking: 'confirmed', date: '2027-01-05',
+            projectType: 'Leverans', assignees: ['erik@brixx.se'], responsible: 'erik@brixx.se',
+            checklist: [{ text: 'Packat', done: true }], city: 'Lund', product: 'Glas', ranks: { week: 0.5 }
+        }));
+        for (const patch of [{ responsible: 'johan@brixx.se' }, { booking: 'bad' }, { date: 'invalid' },
+            { ranks: { week: 'x' } }, { checklist: {} }, { projectType: 'bad' }, { sourceQuote: { quoteId: 'other' } }]) {
+            await assertFails(updateDoc(ref, patch));
+        }
+        await assertSucceeds(deleteDoc(ref));
+    });
+
     afterAll(async () => {
         await testEnv?.cleanup();
+    });
+
+    it('pins real owner revisions, protects all versions and reserves corrections and planning for admins', async () => {
+        const owner = testEnv.authenticatedContext('owner-uid').firestore();
+        const admin = testEnv.authenticatedContext('admin-uid').firestore();
+        const path = 'users/owner-uid/quotes/accepted';
+        const ref = doc(owner, path);
+        const first = { revisionId: 'v1', version: 1 };
+        const second = { revisionId: 'v2', version: 2 };
+        await setDoc(ref, quoteMetadata({ status: 'sent' }));
+        for (const choice of [first, second]) {
+            await setDoc(doc(owner, path, 'revisions', choice.revisionId), revision({ quoteId: 'accepted', version: choice.version, saveIntentId: null }));
+        }
+        await assertFails(updateDoc(ref, { status: 'won' }));
+        await assertFails(updateDoc(ref, { status: 'won', acceptedRevision: { ...second, version: 1 } }));
+        await assertFails(updateDoc(ref, { status: 'won', acceptedRevision: { ...second, revisionId: 'absent' } }));
+        await assertSucceeds(updateDoc(ref, { status: 'won', acceptedRevision: first }));
+        await assertFails(updateDoc(ref, { acceptedRevision: second, previousAccepted: [first] }));
+        await assertFails(updateDoc(ref, { planningDismissed: true }));
+        await assertFails(updateDoc(ref, { acceptedRevision: null, status: 'sent' }));
+        await assertFails(updateDoc(ref, { latestVersion: 3, status: 'sent', reviewAtMs: 42 }));
+        await assertSucceeds(updateDoc(doc(admin, path), { acceptedRevision: second, previousAccepted: [first] }));
+        const project = { sourceQuote: { ownerUid: 'owner-uid', quoteId: 'accepted' }, status: 'unscheduled', done: false, week: '' };
+        const projectPath = 'planner_projects/quote_9_owner-uid_accepted';
+        await assertFails(setDoc(doc(owner, projectPath), project));
+        await assertFails(setDoc(doc(admin, 'planner_projects/wrong'), project));
+        await assertSucceeds(setDoc(doc(admin, projectPath), project));
+        await assertFails(updateDoc(doc(admin, projectPath), { status: 'invoice' }));
+        await assertSucceeds(updateDoc(doc(admin, projectPath), { status: 'invoice', done: true }));
+        await assertFails(deleteDoc(doc(admin, projectPath)));
+        await assertSucceeds(updateDoc(ref, { status: 'lost', reviewAtMs: 100 }));
+        await assertSucceeds(updateDoc(ref, { status: 'archived' }));
+        for (const db of [owner, admin]) {
+            await assertFails(deleteDoc(doc(db, path)));
+            await assertFails(deleteDoc(doc(db, path, 'revisions', 'v1')));
+            await assertFails(deleteDoc(doc(db, path, 'revisions', 'v2')));
+        }
     });
 
     it('allows owner creation only when path owner and additive metadata agree', async () => {

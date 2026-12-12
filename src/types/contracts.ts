@@ -666,7 +666,17 @@ export interface CrmSynchronizationIssue {
     diagnosticCode: string;
 }
 
+export interface AcceptedRevision {
+    revisionId: string;
+    version: number;
+}
+
 export interface QuoteMetadata {
+    acceptedRevision?: AcceptedRevision;
+    previousAccepted?: AcceptedRevision[];
+    planningDismissed?: boolean;
+    reviewAtMs?: number;
+    confirmedInternal?: boolean;
     quoteId: string;
     ownerUid?: string;
     quoteNumber: string | null;
@@ -798,6 +808,7 @@ export interface QuoteRevisionSaveInput {
 export interface CreateQuoteInput extends Omit<QuoteRevisionSaveInput, 'quoteId'> {}
 
 export interface UpdateQuoteStatusInput {
+    acceptance?: AcceptedRevision;
     userId: string;
     quoteId: string;
     status: QuoteStatus | string;
@@ -1292,10 +1303,36 @@ export interface HistoryProps {
 }
 
 export interface PlannerProps {
+    source?: QuoteReference;
+    onCloseSource?: () => void;
     onBack?: () => void;
 }
 
-export interface PlannerProjectDetailsPatch {
+export type PlannerGroup = 'week' | 'status' | 'contractor' | 'responsible' | 'projectType';
+export type BookingStatus = 'unbooked' | 'tentative' | 'confirmed';
+export type PlannerProjectType = 'Montage' | 'Leverans' | 'Service' | 'Platsbesök' | 'Mätning' | 'Hämtning' | 'Internt';
+
+export interface PlannerBoardFields {
+    responsible?: string;
+    projectType?: PlannerProjectType | '';
+    booking?: BookingStatus;
+    date?: string;
+    product?: string;
+    city?: string;
+    checklist?: { text: string; done: boolean }[];
+    ranks?: Partial<Record<PlannerGroup, number>>;
+}
+
+export interface PlannerProjectDetailsPatch extends PlannerBoardFields {
+    title?: string;
+    contractor?: PlannerContractor;
+    priority?: PlannerPriority;
+    status?: ProjectStatus;
+    done?: boolean;
+    week?: string;
+    contact?: string;
+    email?: string;
+    reviewedAtMs?: number;
     address: string;
     phone: string;
     notes: string;
@@ -1492,7 +1529,14 @@ export type PlannerContractor = '' | 'Stabil' | 'Tavi';
 
 export type PlannerPriority = 'Låg' | 'Normal' | 'Hög';
 
-export interface PlannerProject {
+export type ProjectStatus = 'unscheduled' | 'scheduled' | 'waiting' | 'active' | 'invoice' | 'closed' | 'cancelled';
+
+export interface PlannerProject extends PlannerBoardFields {
+    sourceQuote?: QuoteReference;
+    status?: ProjectStatus;
+    reviewedAtMs?: number;
+    contact?: string;
+    email?: string;
     id: string;
     title: string;
     done: boolean;

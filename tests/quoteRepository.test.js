@@ -335,6 +335,30 @@ describe('quoteRepository', () => {
         expect(secondDay.metadata.quoteNumber).toBe('BRIXX - 260423-101');
     });
 
+    it('preserves accepted history across stale saves, reopening and re-winning', async () => {
+        const { repo } = buildRepo();
+        const input = { user, state: baseState, summary: baseSummary, customerInfo: baseState.customerInfo };
+        const { quoteId, revision } = await repo.createQuote(input);
+        const key = { userId: user.uid, quoteId };
+        const acceptance = { revisionId: revision.revisionId, version: 1 };
+        await expect(repo.updateQuoteStatus({ ...key, status: 'won' })).rejects.toThrow();
+        await repo.updateQuoteStatus({ ...key, status: 'won', acceptance });
+        const next = await repo.saveQuoteRevision({ ...input, quoteId, status: 'draft' });
+        expect(next.metadata).toMatchObject({ status: 'won', acceptedRevision: acceptance, latestVersion: 2 });
+        expect(next.revision.state).not.toHaveProperty('acceptedRevision');
+        const reopened = await repo.updateQuoteStatus({ ...key, status: 'sent' });
+        expect(reopened.reviewAtMs).toBeGreaterThan(0);
+        const stale = await repo.saveQuoteRevision({ ...input, quoteId, status: 'won' });
+        expect(stale.metadata.status).toBe('sent');
+        await expect(repo.updateQuoteStatus({ ...key, status: 'won', acceptance: {
+            version: 2, revisionId: next.revision.revisionId
+        } })).rejects.toThrow();
+        await repo.updateQuoteStatus({ ...key, status: 'won', acceptance });
+        await repo.updateQuoteStatus({ ...key, status: 'archived' });
+        await expect(repo.deleteQuote(key)).rejects.toThrow(/Arkivera/);
+        expect((await repo.getQuoteLatestRevision(key)).metadata.acceptedRevision).toEqual(acceptance);
+    });
+
     it('getUserQuotes supports status and search filtering', async () => {
         const { repo } = buildRepo();
 
@@ -348,6 +372,7 @@ describe('quoteRepository', () => {
         await repo.updateQuoteStatus({
             userId: user.uid,
             quoteId: a.quoteId,
+            acceptance: { version: a.revision.version, revisionId: a.revision.revisionId },
             status: 'won'
         });
 

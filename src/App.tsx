@@ -465,7 +465,12 @@ function SketchVisualizationPage() {
 
 function PlannerPage() {
     const navigation = useAppNavigation();
-    return <Planner onBack={() => navigation.goToDashboard()} />;
+    const [params, setParams] = useSearchParams();
+    const ownerUid = params.get('ownerUid');
+    const quoteId = params.get('quoteId');
+    return <Planner onBack={() => navigation.goToDashboard()}
+        source={ownerUid && quoteId ? { ownerUid, quoteId } : undefined}
+        onCloseSource={() => setParams({}, { replace: true })} />;
 }
 
 function HistoryPage() {

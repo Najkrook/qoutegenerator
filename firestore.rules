@@ -529,14 +529,49 @@ service cloud.firestore {
       allow write: if isAdmin() && request.resource.data.role in ['admin', 'sketch_only', 'quote_only'];
     }
 
+    function validAcceptedRevision(userId, quoteId, choice) {
+      let revision = /databases/$(database)/documents/users/$(userId)/quotes/$(quoteId)/revisions/$(choice.revisionId);
+      return choice is map && choice.keys().hasOnly(['revisionId', 'version'])
+        && choice.revisionId is string && choice.revisionId.matches('[^/]+')
+        && choice.version is int && choice.version > 0
+        && exists(revision) && existsAfter(revision)
+        && get(revision).data.quoteId == quoteId
+        && get(revision).data.version == choice.version;
+    }
+
+    function validAcceptanceUpdate(userId, quoteId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let old = before.get('acceptedRevision', null);
+      let next = after.get('acceptedRevision', null);
+      let changed = after.diff(before).affectedKeys();
+      let history = before.get('previousAccepted', []);
+      return (!changed.hasAny(['planningDismissed']) || (isAdmin() && after.planningDismissed is bool))
+        && (!changed.hasAny(['reviewAtMs']) || (changed.hasAny(['status']) && after.reviewAtMs is int))
+        && (old == null || !changed.hasAny(['status']) || !changed.hasAny(['latestRevisionId','latestVersion']))
+        && (old == null || !changed.hasAny(['status']) || !(after.get('status','') in ['lost','draft','sent'])
+          || (after.reviewAtMs is int && after.reviewAtMs > before.get('reviewAtMs', 0)))
+        && (after.get('status','') != 'won' || before.get('status','') == 'won' || next != null)
+        && (
+          (old == next && !changed.hasAny(['previousAccepted']))
+          || (old != next && next != null && after.status == 'won'
+            && (!hasRecognizedRole() || get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role != 'sketch_only')
+            && validAcceptedRevision(userId, quoteId, next)
+            && ((old == null && !changed.hasAny(['previousAccepted']))
+              || (old != null && isAdmin() && after.previousAccepted == history.concat([old]))))
+        );
+    }
+
     match /users/{userId}/quotes/{quoteId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
-      allow delete: if isAdmin() || (
+      allow delete: if resource.data.get('acceptedRevision', null) == null && (isAdmin() || (
         isSignedIn()
         && request.auth.uid == userId
         && resource.data.get('crmDealId', null) == null
-      );
-      allow create: if isValidQuoteMetadataForPath(request.resource.data, userId) && (
+      ));
+      allow create: if isValidQuoteMetadataForPath(request.resource.data, userId)
+        && request.resource.data.get('status', '') != 'won'
+        && !request.resource.data.keys().hasAny(['acceptedRevision','previousAccepted','planningDismissed','reviewAtMs']) && (
         isAdmin() || (
           isSignedIn()
           && request.auth.uid == userId
@@ -545,6 +580,7 @@ service cloud.firestore {
       );
       allow update: if isValidQuoteMetadataForPath(request.resource.data, userId)
         && preservesStableQuoteMetadata(resource.data, request.resource.data, userId)
+        && validAcceptanceUpdate(userId, quoteId)
         && (
           isAdmin() || (
             isSignedIn()
@@ -720,11 +756,10 @@ service cloud.firestore {
         )
       );
       allow update: if false;
-      allow delete: if isAdmin() || (
-        isSignedIn()
-        && request.auth.uid == userId
-        && get(/databases/$(database)/documents/users/$(userId)/quotes/$(quoteId)).data.get('crmDealId', null) == null
-      );
+      allow delete: if get(/databases/$(database)/documents/users/$(userId)/quotes/$(quoteId)).data.get('acceptedRevision', null) == null
+        && (isAdmin() || (isSignedIn()
+          && request.auth.uid == userId
+          && get(/databases/$(database)/documents/users/$(userId)/quotes/$(quoteId)).data.get('crmDealId', null) == null));
     }
 
     // main_inventory includes ClickitUp accessory quantities and counting markers.
@@ -756,8 +791,55 @@ service cloud.firestore {
       allow read, create, delete: if isSignedIn() && request.auth.uid == userId;
     }
 
+    function validBoardFields(data) {
+      let booking = data.get('booking', 'unbooked');
+      let lead = data.get('responsible', '');
+      let date = data.get('date', '');
+      let ranks = data.get('ranks', {});
+      return booking in ['unbooked', 'tentative', 'confirmed']
+        && (data.get('week', '') != '' || (booking == 'unbooked' && date == ''))
+        && (date == '' || date.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'))
+        && data.get('projectType', '') in ['', 'Montage', 'Leverans', 'Service', 'Platsbesök', 'Mätning', 'Hämtning', 'Internt']
+        && (lead == '' || (lead in ['johan@brixx.se', 'info@brixx.se', 'erik@brixx.se'] && lead in data.assignees))
+        && data.get('checklist', []) is list
+        && data.get('product', '') is string && data.get('city', '') is string
+        && ranks is map && ranks.keys().hasOnly(['week','status','responsible','contractor','projectType'])
+        && ranks.get('week', 0) is number && ranks.get('status', 0) is number
+        && ranks.get('responsible', 0) is number && ranks.get('contractor', 0) is number
+        && ranks.get('projectType', 0) is number;
+    }
+
+    function validPlannerStatus(data) {
+      let status = data.get('status', null);
+      return validBoardFields(data) && (status == null || (
+        status in ['unscheduled','scheduled','waiting','active','invoice','closed','cancelled']
+        && data.done == (status in ['invoice','closed'])
+        && data.week is string
+        && (data.week == '' || data.week.matches('[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])'))
+        && (status != 'scheduled' || data.week != '')
+        && (status != 'unscheduled' || data.week == '')
+      ));
+    }
+
+    function validProjectSource(source, projectId) {
+      let quote = getAfter(/databases/$(database)/documents/users/$(source.ownerUid)/quotes/$(source.quoteId)).data;
+      return source.keys().hasOnly(['ownerUid','quoteId'])
+        && source.ownerUid.matches('[^/]+') && source.quoteId.matches('[^/]+')
+        && projectId == 'quote_' + string(source.ownerUid.size()) + '_' + source.ownerUid + '_' + source.quoteId
+        && quote.originType == 'internal' && quote.status == 'won'
+        && quote.get('retailerName', null) in [null, '']
+        && quote.acceptedRevision is map;
+    }
+
     match /planner_projects/{projectId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validPlannerStatus(request.resource.data)
+        && (request.resource.data.get('sourceQuote', null) == null
+          ? !projectId.matches('quote_.*')
+          : validProjectSource(request.resource.data.sourceQuote, projectId));
+      allow update: if isAdmin() && validPlannerStatus(request.resource.data)
+        && request.resource.data.get('sourceQuote', null) == resource.data.get('sourceQuote', null);
+      allow delete: if isAdmin() && resource.data.get('sourceQuote', null) == null;
     }
 
     match /retailers/{retailerId} {

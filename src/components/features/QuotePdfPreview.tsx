@@ -9,11 +9,12 @@ interface QuotePdfPreviewProps {
     quote: QuoteMetadata;
     ownerUid: string;
     version?: number;
+    revisionId?: string;
     audience?: QuotePreparationAudience;
     onClose: () => void;
 }
 
-export function QuotePdfPreview({ quote, ownerUid, version, audience, onClose }: QuotePdfPreviewProps) {
+export function QuotePdfPreview({ quote, ownerUid, version, revisionId, audience, onClose }: QuotePdfPreviewProps) {
     const [attempt, setAttempt] = useState(0);
     const [preview, setPreview] = useState<{
         url: string;
@@ -32,7 +33,11 @@ export function QuotePdfPreview({ quote, ownerUid, version, audience, onClose }:
         void (async () => {
             try {
                 const [payload, preparation, pdfService] = await Promise.all([
-                    version === undefined
+                    revisionId
+                        ? import('../../services/projectPlanning').then(async ({ loadProjectRevision }) => ({
+                            metadata: quote, revision: await loadProjectRevision({ ownerUid, quoteId: quote.quoteId }, { revisionId, version })
+                        }))
+                        : version === undefined
                         ? quoteRepository.getQuoteLatestRevision({ userId: ownerUid, quoteId: quote.quoteId })
                         : quoteRepository.getQuoteRevisionByVersion({ userId: ownerUid, quoteId: quote.quoteId, version })
                             .then((revision) => ({ metadata: quote, revision })),
@@ -77,7 +82,7 @@ export function QuotePdfPreview({ quote, ownerUid, version, audience, onClose }:
             cancelled = true;
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [quote, ownerUid, version, audience, attempt]);
+    }, [quote, ownerUid, version, revisionId, audience, attempt]);
 
     return (
         <Modal

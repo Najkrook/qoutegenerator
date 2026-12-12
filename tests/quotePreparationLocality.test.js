@@ -32,7 +32,9 @@ describe('customer-safe Quote preparation locality', () => {
 
         expect(summary).toContain('prepareQuote({');
         expect(orderRequests).toContain('restorePreparedQuote({');
-        expect(submittedOrderExport).toContain('restorePreparedQuote({');
+        expect(submittedOrderExport).toContain('prepareSavedQuoteForPdf({');
+        expect(readSource('src/components/features/QuotePdfPreview.tsx')).toContain('prepareSavedQuoteForPdf({');
+        expect(readSource('src/services/savedQuotePdfPreparation.ts')).toContain('restorePreparedQuote({');
         expect(pdfService).toContain('PreparedQuote');
         expect(excelAdapter).toContain('PreparedQuote');
         expect(quoteSave).toContain('persistenceSnapshot');

@@ -662,6 +662,7 @@ describe('crmRepository quote linking', () => {
             quoteNumber: 'BRIXX - 260723-101',
             valueSek: 47500,
             quoteStatus: 'won',
+            acceptance: { revisionId: 'v1', version: 1 },
             user: actor
         });
         expect(won.stage).toBe('won');
@@ -747,7 +748,11 @@ describe('crmRepository quote linking', () => {
             quoteVersion: 1,
             user: actor
         });
-        await repo.changeDealStage({ dealId: deal.id, stage: 'won', actor });
+        await expect(repo.changeDealStage({
+            dealId: deal.id, stage: 'won', actor, acceptance: { version: 1, revisionId: 'v1' },
+            expectedQuote: { ownerUid: 'quote-owner', quoteId: 'previous-link' }
+        })).rejects.toThrow('Offertkopplingen har ändrats.');
+        await repo.changeDealStage({ dealId: deal.id, stage: 'won', acceptance: { version: 1, revisionId: 'v1' }, actor });
 
         const updated = await repo.linkDealToQuote({
             dealId: deal.id,

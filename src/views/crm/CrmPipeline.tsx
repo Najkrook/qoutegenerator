@@ -1,5 +1,7 @@
 import React, { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { QuoteAcceptance, PlannerLink } from '../../components/features/QuoteAcceptance';
+import type { AcceptedRevision } from '../../types/contracts';
 import { changeCrmDealStageWithQuote } from '../../services/crmQuoteWorkflow';
 import { crmRepository } from '../../services/crmRepository';
 import { useAuth } from '../../store/AuthContext';
@@ -115,6 +117,7 @@ function DealCard({
                     Öppna
                 </Link>
             </div>
+            {deal.stage === 'won' && deal.quoteOwnerUid && deal.quoteId && <PlannerLink quoteId={deal.quoteId} ownerUid={deal.quoteOwnerUid} />}
         </article>
     );
 }
@@ -128,6 +131,7 @@ export function CrmPipelinePage() {
     const [mutationError, setMutationError] = useState('');
     const [changingDealId, setChangingDealId] = useState<string | null>(null);
     const [lostDeal, setLostDeal] = useState<CrmDeal | null>(null);
+    const [winningDeal, setWinningDeal] = useState<CrmDeal | null>(null);
     const [lostReason, setLostReason] = useState('');
 
     const load = useCallback(async (): Promise<PipelineData> => {
@@ -196,8 +200,12 @@ export function CrmPipelinePage() {
         }
     };
 
-    const changeStage = async (deal: CrmDeal, stage: CrmDealStage, reason?: string): Promise<void> => {
+    const changeStage = async (deal: CrmDeal, stage: CrmDealStage, reason?: string, acceptance?: AcceptedRevision): Promise<void> => {
         if (stage === deal.stage) return;
+        if (stage === 'won' && deal.quoteId && !acceptance) {
+            setWinningDeal(deal);
+            return;
+        }
         if (stage === 'lost' && !reason) {
             setLostDeal(deal);
             setLostReason(deal.lostReason || '');
@@ -211,6 +219,7 @@ export function CrmPipelinePage() {
                 dealId: deal.id,
                 stage,
                 lostReason: stage === 'lost' ? reason?.trim() : undefined,
+                ...(acceptance && { acceptance, expectedQuote: { ownerUid: deal.quoteOwnerUid, quoteId: deal.quoteId } }),
                 actor: getCrmActor(user)
             });
             setLostDeal(null);
@@ -365,6 +374,12 @@ export function CrmPipelinePage() {
                     </div>
                 </form>
             </CrmModal>
+            {winningDeal && <QuoteAcceptance ownerUid={winningDeal.quoteOwnerUid} quoteId={winningDeal.quoteId}
+                onClose={() => setWinningDeal(null)}
+                onConfirm={choice => {
+                    setWinningDeal(null);
+                    void changeStage(winningDeal, 'won', undefined, choice);
+                }} />}
         </CrmShell>
     );
 }
