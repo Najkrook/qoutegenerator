@@ -629,6 +629,9 @@ describe('crmRepository quote linking', () => {
 
     it('links one quote transactionally and syncs quote/deal statuses in both directions', async () => {
         const { repo, mock } = buildRepo({
+            'users/quote-owner/quotes/quote-1/revisions/v1': {
+                quoteId: 'quote-1', version: 1, summary: { finalTotalSek: 32000 }
+            },
             'users/quote-owner/quotes/quote-1': {
                 quoteId: 'quote-1',
                 quoteNumber: 'BRIXX - 260723-101',
@@ -661,12 +664,14 @@ describe('crmRepository quote linking', () => {
             quoteId: 'quote-1',
             quoteNumber: 'BRIXX - 260723-101',
             valueSek: 47500,
+            quoteVersion: 2,
+            quoteRevisionId: 'v2',
             quoteStatus: 'won',
             acceptance: { revisionId: 'v1', version: 1 },
             user: actor
         });
         expect(won.stage).toBe('won');
-        expect(won.valueSek).toBe(47500);
+        expect(won).toMatchObject({ quoteRevisionId: 'v1', quoteVersion: 1, valueSek: 32000 });
         expect(mock.__docs.get('users/quote-owner/quotes/quote-1')).toMatchObject({
             crmDealId: deal.id,
             status: 'won',
@@ -733,8 +738,11 @@ describe('crmRepository quote linking', () => {
         expect(mock.__docs.get('users/quote-owner/quotes/quote-2').crmDealId).toBeNull();
     });
 
-    it('updates later Quote Revision references without changing the established Deal stage', async () => {
+    it('pins the accepted version and its price on a CRM win and subsequent quote saves', async () => {
         const { repo } = buildRepo({
+            'users/quote-owner/quotes/quote-1/revisions/v1': {
+                quoteId: 'quote-1', version: 1, summary: { finalTotalSek: 21000 }
+            },
             'users/quote-owner/quotes/quote-1': {
                 quoteNumber: 'BRIXX - 260723-101',
                 status: 'draft'
@@ -752,7 +760,12 @@ describe('crmRepository quote linking', () => {
             dealId: deal.id, stage: 'won', actor, acceptance: { version: 1, revisionId: 'v1' },
             expectedQuote: { ownerUid: 'quote-owner', quoteId: 'previous-link' }
         })).rejects.toThrow('Offertkopplingen har ändrats.');
-        await repo.changeDealStage({ dealId: deal.id, stage: 'won', acceptance: { version: 1, revisionId: 'v1' }, actor });
+        await expect(repo.changeDealStage({
+            dealId: deal.id, stage: 'won', acceptance: { version: 2, revisionId: 'v1' }, actor
+        })).rejects.toThrow();
+        expect((await repo.getDeal(deal.id)).stage).toBe('quote');
+        const won = await repo.changeDealStage({ dealId: deal.id, stage: 'won', acceptance: { version: 1, revisionId: 'v1' }, actor });
+        expect(won).toMatchObject({ quoteRevisionId: 'v1', quoteVersion: 1, valueSek: 21000 });
 
         const updated = await repo.linkDealToQuote({
             dealId: deal.id,
@@ -766,9 +779,9 @@ describe('crmRepository quote linking', () => {
 
         expect(updated).toMatchObject({
             stage: 'won',
-            quoteRevisionId: 'revision-2',
-            quoteVersion: 2,
-            valueSek: 99000
+            quoteRevisionId: 'v1',
+            quoteVersion: 1,
+            valueSek: 21000
         });
     });
 

@@ -1,6 +1,7 @@
 import { hydrateQuoteState } from '../store/quoteStateSchema';
 import { db, doc, getDoc, runTransaction } from './firebase';
 import { normalizeQuoteMetadata, normalizeQuoteRevision } from './quoteRepository';
+import type { CrmActor } from '../types/crm';
 import type { AcceptedRevision, PlannerProject, ProjectStatus, QuoteMetadata, QuoteReference } from '../types/contracts';
 
 export const projectStatuses: Record<ProjectStatus, string> = {
@@ -40,7 +41,7 @@ function sourceRef({ ownerUid, quoteId }: QuoteReference) {
     return doc(db, 'users', ownerUid, 'quotes', quoteId);
 }
 
-export async function changeAcceptance(source: QuoteReference, before: AcceptedRevision | undefined, choice: AcceptedRevision) {
+export async function changeAcceptance(source: QuoteReference, before: AcceptedRevision | undefined, choice: AcceptedRevision, actor: CrmActor) {
     const ref = sourceRef(source);
     return runTransaction(db, async tx => {
         const snap = await tx.get(ref);
@@ -52,6 +53,19 @@ export async function changeAcceptance(source: QuoteReference, before: AcceptedR
             acceptedRevision: choice,
             ...(before ? { previousAccepted: [...quote.previousAccepted, before] } : { planningDismissed: true })
         };
+        if (quote.crmDealId) {
+            const { acceptedDealFields, buildUpdateAudit, CRM_COLLECTIONS } = await import('./crmRepository');
+            const dealRef = doc(db, CRM_COLLECTIONS.deals, quote.crmDealId);
+            const deal = (await tx.get(dealRef)).data();
+            if (deal?.quoteId !== source.quoteId || deal.quoteOwnerUid !== source.ownerUid) {
+                throw new Error('Offertkopplingen har ändrats.');
+            }
+            const revision = await tx.get(doc(ref, 'revisions', choice.revisionId));
+            tx.update(dealRef, {
+                ...acceptedDealFields(source.quoteId, choice, revision.data()),
+                ...buildUpdateAudit(actor, Date.now())
+            });
+        }
         tx.update(ref, patch);
         return { ...quote, ...patch, ownerUid: source.ownerUid };
     });

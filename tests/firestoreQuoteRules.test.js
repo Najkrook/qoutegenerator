@@ -5,7 +5,7 @@ import {
     assertSucceeds,
     initializeTestEnvironment
 } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 const projectId = 'quote-generator-quote-rules-test';
 const describeQuoteRules = process.env.FIRESTORE_EMULATOR_HOST ? describe : describe.skip;
@@ -134,6 +134,28 @@ describeQuoteRules('Quote Save Firestore rules', () => {
 
     afterAll(async () => {
         await testEnv?.cleanup();
+    });
+
+    it('revokes access to existing quotes and revisions after reassignment to sketch only', async () => {
+        const uid = 'reassigned';
+        const owner = testEnv.authenticatedContext(uid).firestore();
+        const admin = testEnv.authenticatedContext('admin-uid').firestore();
+        const role = doc(admin, 'user_roles', uid);
+        const path = 'users/reassigned/quotes/quote-1';
+        const ref = doc(owner, path);
+        const saved = doc(ref, 'revisions', 'v1');
+        await setDoc(role, { role: 'quote_only' });
+        await setDoc(ref, quoteMetadata({ ownerUid: uid, status: 'sent' }));
+        await setDoc(saved, revision({ savedByUid: uid, saveIntentId: null }));
+        await updateDoc(ref, { status: 'won', acceptedRevision: { revisionId: 'v1', version: 1 } });
+        await updateDoc(ref, { status: 'lost', reviewAtMs: 1 });
+        await setDoc(role, { role: 'sketch_only' });
+        await assertFails(updateDoc(ref, { status: 'won' }));
+        await assertFails(updateDoc(ref, { status: 'archived' }));
+        await assertFails(getDoc(ref));
+        await assertFails(getDoc(saved));
+        await assertFails(setDoc(doc(ref, 'revisions', 'v2'), revision({ version: 2, savedByUid: uid, saveIntentId: null })));
+        await assertSucceeds(updateDoc(doc(admin, path), { status: 'won' }));
     });
 
     it('pins real owner revisions, protects all versions and reserves corrections and planning for admins', async () => {

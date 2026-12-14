@@ -529,6 +529,11 @@ service cloud.firestore {
       allow write: if isAdmin() && request.resource.data.role in ['admin', 'sketch_only', 'quote_only'];
     }
 
+    function isQuoteOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId
+        && (!hasRecognizedRole() || get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role != 'sketch_only');
+    }
+
     function validAcceptedRevision(userId, quoteId, choice) {
       let revision = /databases/$(database)/documents/users/$(userId)/quotes/$(quoteId)/revisions/$(choice.revisionId);
       return choice is map && choice.keys().hasOnly(['revisionId', 'version'])
@@ -555,7 +560,6 @@ service cloud.firestore {
         && (
           (old == next && !changed.hasAny(['previousAccepted']))
           || (old != next && next != null && after.status == 'won'
-            && (!hasRecognizedRole() || get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role != 'sketch_only')
             && validAcceptedRevision(userId, quoteId, next)
             && ((old == null && !changed.hasAny(['previousAccepted']))
               || (old != null && isAdmin() && after.previousAccepted == history.concat([old]))))
@@ -563,18 +567,16 @@ service cloud.firestore {
     }
 
     match /users/{userId}/quotes/{quoteId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow read: if isQuoteOwner(userId) || isAdmin();
       allow delete: if resource.data.get('acceptedRevision', null) == null && (isAdmin() || (
-        isSignedIn()
-        && request.auth.uid == userId
+        isQuoteOwner(userId)
         && resource.data.get('crmDealId', null) == null
       ));
       allow create: if isValidQuoteMetadataForPath(request.resource.data, userId)
         && request.resource.data.get('status', '') != 'won'
         && !request.resource.data.keys().hasAny(['acceptedRevision','previousAccepted','planningDismissed','reviewAtMs']) && (
         isAdmin() || (
-          isSignedIn()
-          && request.auth.uid == userId
+          isQuoteOwner(userId)
           && request.resource.data.get('crmDealId', null) == null
         )
       );
@@ -583,8 +585,7 @@ service cloud.firestore {
         && validAcceptanceUpdate(userId, quoteId)
         && (
           isAdmin() || (
-            isSignedIn()
-            && request.auth.uid == userId
+            isQuoteOwner(userId)
             && resource.data.get('crmDealId', null) == null
             && request.resource.data.get('crmDealId', null) == resource.data.get('crmDealId', null)
           )
@@ -744,21 +745,19 @@ service cloud.firestore {
     }
 
     match /users/{userId}/quotes/{quoteId}/revisions/{revisionId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow read: if isQuoteOwner(userId) || isAdmin();
       allow create: if isCustomerSafeQuoteRevision()
         && hasValidQuoteRevisionSaveIntent(revisionId)
         && (
         isAdmin() || (
-          isSignedIn()
-          && request.auth.uid == userId
+          isQuoteOwner(userId)
           && existsAfter(/databases/$(database)/documents/users/$(userId)/quotes/$(quoteId))
           && getAfter(/databases/$(database)/documents/users/$(userId)/quotes/$(quoteId)).data.get('crmDealId', null) == null
         )
       );
       allow update: if false;
       allow delete: if get(/databases/$(database)/documents/users/$(userId)/quotes/$(quoteId)).data.get('acceptedRevision', null) == null
-        && (isAdmin() || (isSignedIn()
-          && request.auth.uid == userId
+        && (isAdmin() || (isQuoteOwner(userId)
           && get(/databases/$(database)/documents/users/$(userId)/quotes/$(quoteId)).data.get('crmDealId', null) == null));
     }
 

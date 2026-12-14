@@ -57,7 +57,8 @@ import {
     setDoc
 } from './firebase';
 import { safeLogActivity } from './activityLogService';
-import { buildQuoteSearchText, lifecyclePatch, normalizeQuoteMetadata, normalizeQuoteStatus } from './quoteRepository';
+import { buildQuoteSearchText, lifecyclePatch, normalizeQuoteMetadata, normalizeQuoteStatus, readAcceptance } from './quoteRepository';
+import type { AcceptedRevision } from '../types/contracts';
 
 export const CRM_COLLECTIONS = {
     companies: 'crm_companies',
@@ -335,6 +336,19 @@ export function normalizeCrmActivityStatus(value: unknown, type: CrmActivityType
     return normalized === 'completed' ? 'completed' : 'open';
 }
 
+export function acceptedDealFields(quoteId: string, choice: AcceptedRevision, revision: UnknownRecord | undefined) {
+    const total = toRecord(revision?.summary).finalTotalSek;
+    if (revision?.quoteId !== quoteId || revision.version !== choice.version ||
+        typeof total !== 'number' || !Number.isFinite(total) || total < 0) {
+        throw new Error('Den godkända versionen saknas eller har ett ogiltigt belopp.');
+    }
+    return {
+        quoteRevisionId: choice.revisionId,
+        quoteVersion: choice.version,
+        valueSek: total
+    };
+}
+
 export function getCrmStageForQuoteStatus(value: unknown): CrmDealStage | null {
     const normalized = toStringValue(value).toLowerCase();
     if (normalized === 'draft' || normalized === 'sent') return 'quote';
@@ -586,7 +600,7 @@ function buildCreateAudit(actor: CrmActor, nowMs: number) {
     };
 }
 
-function buildUpdateAudit(actor: CrmActor, nowMs: number) {
+export function buildUpdateAudit(actor: CrmActor, nowMs: number) {
     return {
         updatedAtMs: nowMs,
         updatedByUid: actor.uid,
@@ -998,6 +1012,14 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
         return deal;
     }
 
+    async function readAcceptedDealFields(
+        reader: (ref: CrmDocRef) => Promise<CrmDocSnapshot>,
+        ownerUid: string, quoteId: string, choice: AcceptedRevision
+    ) {
+        const revision = await reader(makeDoc(dbRef, 'users', ownerUid, 'quotes', quoteId, 'revisions', choice.revisionId));
+        return acceptedDealFields(quoteId, choice, revision.data());
+    }
+
     async function writeDealStage(input: CrmChangeDealStageInput): Promise<CrmDeal> {
         const actor = requiredActor(input.actor);
         const dealId = requiredId(input.dealId, 'dealId');
@@ -1034,10 +1056,14 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
                     const quoteRaw = toRecord(quoteSnapshot.data());
                     if (quoteRaw.crmDealId && quoteRaw.crmDealId !== dealId) throw new Error('Offertkopplingen har ändrats.');
                     const status = stage === 'won' || stage === 'lost' ? stage : 'sent';
+                    const lifecycle = lifecyclePatch(normalizeQuoteMetadata(deal.quoteId, quoteRaw), status, input.acceptance, deal.updatedAtMs);
+                    if (lifecycle.acceptedRevision) {
+                        Object.assign(deal, await readAcceptedDealFields(reader, deal.quoteOwnerUid, deal.quoteId, lifecycle.acceptedRevision));
+                    }
                     quoteWrite = {
                         ref: quoteRef,
                         payload: {
-                            ...lifecyclePatch(normalizeQuoteMetadata(deal.quoteId, quoteRaw), status, input.acceptance, deal.updatedAtMs),
+                            ...lifecycle,
                             status,
                             crmDealId: deal.id,
                             searchText: buildQuoteSearchText({ ...quoteRaw, status }),
@@ -1441,6 +1467,13 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
                 });
             }
 
+            const stage = options.syncStageFromQuote
+                ? (options.quoteStage || current.stage)
+                : current.stage === 'lead' && (!current.quoteOwnerUid || !current.quoteId) ? 'quote' : current.stage;
+            const choice = readAcceptance(options.acceptance) || readAcceptance(quoteRaw.acceptedRevision);
+            const accepted = stage === 'won' && choice
+                ? await readAcceptedDealFields(reader, link.quoteOwnerUid, link.quoteId, choice)
+                : {};
             const previousDealRef = quoteHasConflict && existingDealId
                 ? entityRef(CRM_COLLECTIONS.deals, existingDealId)
                 : null;
@@ -1484,13 +1517,8 @@ export function createCrmRepository(deps: CrmRepositoryDeps = {}): CrmRepository
                 ...current,
                 ...link,
                 valueSek: input.valueSek == null ? current.valueSek : link.valueSek,
-                stage: options.syncStageFromQuote
-                    ? (options.quoteStage || current.stage)
-                    : (
-                        current.stage === 'lead' && (!current.quoteOwnerUid || !current.quoteId)
-                            ? 'quote'
-                            : current.stage
-                    ),
+                stage,
+                ...accepted,
                 lostReason: options.quoteStage && options.quoteStage !== 'lost' ? '' : current.lostReason,
                 ...buildUpdateAudit(user, now())
             });

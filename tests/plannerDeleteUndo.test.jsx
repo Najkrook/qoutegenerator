@@ -35,6 +35,7 @@ const firebaseMocks = vi.hoisted(() => ({
     addDoc: vi.fn(async () => ({ id: 'planner-2' })),
     deleteDoc: vi.fn(async () => {}),
     doc: vi.fn(() => ({})),
+    getDoc: vi.fn(),
     updateDoc: vi.fn(async () => {})
 }));
 
@@ -105,6 +106,36 @@ beforeEach(() => {
     firebaseMocks.deleteDoc.mockClear();
     firebaseMocks.updateDoc.mockClear();
     Element.prototype.scrollIntoView = vi.fn();
+});
+
+it('keeps the manual project open when an earlier quote finishes loading', async () => {
+    let finish;
+    firebaseMocks.getDoc.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    firebaseMocks.onSnapshot.mockImplementationOnce((ref, next) => {
+        next(firebaseMocks.projects);
+        return () => {};
+    }).mockImplementationOnce((ref, next) => {
+        next({ docs: [{
+            id: 'q1',
+            ref: { parent: { parent: { id: 'admin-1' } } },
+            data: () => ({ originType: 'internal', status: 'won', acceptedRevision: { version: 1, revisionId: 'v1' } })
+        }] });
+        return () => {};
+    });
+    const { container } = await renderPlanner();
+    const click = label => act(async () => {
+        Array.from(container.querySelectorAll('button')).find(button => button.textContent.includes(label)).click();
+    });
+    await click('Vunna offerter');
+    await click('Skapa projekt');
+    expect(firebaseMocks.getDoc).toHaveBeenCalledOnce();
+    await click('Nytt projekt');
+    await act(async () => {
+        finish({ data: () => ({ quoteId: 'q1', version: 1, state: { customerInfo: { company: 'Kund A' } } }) });
+    });
+    expect(document.body.textContent).toContain('Manuellt projekt');
+    expect(document.body.textContent).not.toContain('Projekt från offert');
+    expect(notificationMocks.notifyError).not.toHaveBeenCalled();
 });
 
 describe('Planner delete undo flow', () => {

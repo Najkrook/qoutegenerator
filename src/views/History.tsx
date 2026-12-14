@@ -671,7 +671,7 @@ export function History({ onBack, onOpenQuote, onStartQuote }: HistoryProps) {
                         if (!correcting) return handleStatusChange(quote, 'won', choice, showPlannerAction);
                         if (!canViewEverything) return;
                         const { changeAcceptance } = await import('../services/projectPlanning');
-                        const updated = await changeAcceptance({ ownerUid: getQuoteOwnerUid(quote), quoteId: quote.quoteId }, quote.acceptedRevision, choice);
+                        const updated = await changeAcceptance({ ownerUid: getQuoteOwnerUid(quote), quoteId: quote.quoteId }, quote.acceptedRevision, choice, { uid: user.uid, email: user.email });
                         updateQuoteRows(quote, updated);
                         notifySuccess('Godkänd version ändrad till v' + choice.version + '.');
                     });

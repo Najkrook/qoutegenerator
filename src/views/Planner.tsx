@@ -276,11 +276,19 @@ export function Planner({ source, onCloseSource }: PlannerProps) {
     }, [quotes, allProjects]);
 
     const review = allProjects.filter(p => needsReview(p, quotes?.get(p.id)));
-    const openQuote = async (quote: PlanningQuote) => {
+    const openRequest = useRef(0);
+    const selectProject = (project: PlannerProject | null, choice?: AcceptedRevision) => {
+        openRequest.current++;
+        setSaving(false);
+        setDraftChoice(choice);
+        setSelectedProjectDetails(project);
+    };
+    const openQuote = async (quote: PlanningQuote, request = ++openRequest.current) => {
+        if (request !== openRequest.current) return;
         const existing = allProjects.find(p => p.id === projectIdFor(quote));
         if (existing) {
             setSelectedWeek(existing.week || currentWeek);
-            setSelectedProjectDetails(existing);
+            selectProject(existing);
             return;
         }
         if (quote.status !== 'won') return notifyError('Offerten är inte längre vunnen.');
@@ -291,12 +299,11 @@ export function Planner({ source, onCloseSource }: PlannerProps) {
         setSaving(true);
         try {
             const draft = await prepareProject({ ownerUid: quote.ownerUid, quoteId: quote.quoteId }, quote, user?.email || '');
-            setDraftChoice(quote.acceptedRevision);
-            setSelectedProjectDetails(draft);
+            if (request === openRequest.current) selectProject(draft, quote.acceptedRevision);
         } catch {
-            notifyError('Kunde inte läsa offertens uppgifter. Försök igen.');
+            if (request === openRequest.current) notifyError('Kunde inte läsa offertens uppgifter. Försök igen.');
         } finally {
-            setSaving(false);
+            if (request === openRequest.current) setSaving(false);
         }
     };
 
@@ -349,7 +356,7 @@ export function Planner({ source, onCloseSource }: PlannerProps) {
             week: '', status: 'unscheduled', done: false, projectType: 'Montage', booking: 'unbooked', date: '',
             assignees: [], responsible: ''
         };
-        setSelectedProjectDetails({ ...draft, ...moveFields(draft, group, value) });
+        selectProject({ ...draft, ...moveFields(draft, group, value) });
     };
 
     const saveProject = async (project: PlannerProject, updates: PlannerProjectDetailsPatch) => {
@@ -478,12 +485,12 @@ export function Planner({ source, onCloseSource }: PlannerProps) {
                 {!loading && quotes && !review.length && <p>Inga bokningar behöver granskas.</p>}
                 {review.map(project => <div key={project.id} className="flex items-center justify-between rounded-panel border border-warning-border bg-warning-bg p-3 text-sm text-warning-text">
                     <span>{project.title} · {project.week || 'Ej planerad'}</span>
-                    <Button size="sm" onClick={() => setSelectedProjectDetails(project)}>Granska</Button>
+                    <Button size="sm" onClick={() => selectProject(project)}>Granska</Button>
                 </div>)}
             </div>}
             {loading && <p role="status">Laddar projekt...</p>}
             <PlannerBoard projects={allProjects} quotes={quotes} weeks={weekSummaries.map(s => s.week)}
-                week={selectedWeek} navigate={setSelectedWeek} open={setSelectedProjectDetails} add={addProject}
+                week={selectedWeek} navigate={setSelectedWeek} open={project => selectProject(project)} add={addProject}
                 remove={handleDelete} move={handleMove} invoice={project => handleMove([{ project, updates: { status:'invoice', done:true } }])}/>
 
             {historical && <QuoteAcceptance historical ownerUid={historical.ownerUid} quoteId={historical.quoteId}
@@ -491,18 +498,20 @@ export function Planner({ source, onCloseSource }: PlannerProps) {
                 onConfirm={async choice => {
                     setHistorical(null);
                     try {
-                        const updated = await changeAcceptance(historical, undefined, choice);
-                        await openQuote(updated);
+                        const request = ++openRequest.current;
+                        const updated = await changeAcceptance(historical, undefined, choice, { uid: user.uid, email: user.email });
+                        await openQuote(updated, request);
                     } catch {
                         notifyError('Kunde inte bekräfta versionen. Läs in offerten igen.');
                     }
                 }} />}
             {selectedProjectDetails && (
                 <ProjectDetailsModal
+                    key={selectedProjectDetails.id}
                     project={selectedProjectDetails}
                     quote={quotes?.get(selectedProjectDetails.id)}
                     creating={Boolean(draftChoice) || !selectedProjectDetails.id}
-                    onClose={() => { setSelectedProjectDetails(null); setDraftChoice(undefined); }}
+                    onClose={() => selectProject(null)}
                     onSave={updates => saveProject(selectedProjectDetails, updates)}
                 />
             )}

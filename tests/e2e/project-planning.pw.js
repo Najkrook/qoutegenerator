@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from 'playwright/test';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 const user = 'playwright-quote-user';
@@ -35,10 +35,20 @@ test('accepts a saved version, schedules once, corrects the PDF and reviews a lo
         await env.withSecurityRulesDisabled(async ctx => {
             const db = ctx.firestore();
             await setDoc(doc(db, 'user_roles', user), { role: 'admin' });
+            await setDoc(doc(db, 'crm_members', user), { name: 'Test', email: 'quote-test@example.invalid' });
+            await setDoc(doc(db, 'crm_deals', 'won'), {
+                id: 'won', title: 'Hamnen', stage: 'quote', quoteId: 'q1', quoteOwnerUid: user, quoteNumber: 'BRIXX-101',
+                quoteVersion: 2, quoteRevisionId: 'r2', valueSek: 2000, companyId: null, primaryContactId: null,
+                ownerId: user, ownerName: 'Test', expectedCloseAtMs: null, lostReason: '', lastActivityAtMs: null,
+                nextActivityAtMs: null, tags: [], searchText: '', searchPrefixes: [], schemaVersion: 1,
+                createdAtMs: 1, updatedAtMs: 1, createdByUid: user, updatedByUid: user, createdByName: 'Test',
+                updatedByName: 'Test', archived: false, archivedAtMs: null, archivedByUid: ''
+            });
             const ref = doc(db, 'users', user, 'quotes', 'q1');
             await setDoc(ref, {
                 ownerUid: user, status: 'sent', quoteNumber: 'BRIXX-101', reference: 'Hamnen',
-                company: 'Testkund', originType: 'internal', latestVersion: 2, latestRevisionId: 'r2', updatedAtMs: 1
+                company: 'Testkund', originType: 'internal', latestVersion: 2, latestRevisionId: 'r2', updatedAtMs: 1,
+                totalSek: 2000, crmDealId: 'won'
             });
             for (const version of [1, 2]) {
                 await setDoc(doc(ref, 'revisions', 'r' + version), {
@@ -81,13 +91,10 @@ test('accepts a saved version, schedules once, corrects the PDF and reviews a lo
         await button('Spara').click();
         await expect(page.locator('[data-column="2027-W03"] article')).toContainText('Kund 1 – Hamnen');
         await expect(page.getByText('0 av 1 klara denna vecka')).toBeVisible();
-        await env.withSecurityRulesDisabled(async ctx => {
-            await setDoc(doc(ctx.firestore(), 'crm_members', user), { name: 'Test', email: 'quote-test@example.invalid' });
-            await setDoc(doc(ctx.firestore(), 'crm_deals', 'won'), {
-                title: 'Hamnen', stage: 'won', quoteId: 'q1', quoteOwnerUid: user, quoteNumber: 'BRIXX-101'
-            });
-        });
+        const dealRef = doc(env.authenticatedContext(user).firestore(), 'crm_deals', 'won');
+        expect((await getDoc(dealRef)).data()).toMatchObject({ stage: 'won', quoteVersion: 1, quoteRevisionId: 'r1', valueSek: 1000 });
         await page.goto('/crm/deals/won');
+        await expect(page.getByRole('link', { name: 'Öppna offert' })).toHaveAttribute('href', /version=1/);
         await page.getByRole('link', { name: 'Visa i planeringen' }).click();
         await expect(page.getByLabel('Planerad vecka')).toHaveValue('2027-W03');
         await button('Avbryt').click();
@@ -97,6 +104,7 @@ test('accepts a saved version, schedules once, corrects the PDF and reviews a lo
         await page.getByLabel('Godkänd offertversion').selectOption('r2');
         await button('Bekräfta ändring').click();
         await expect(page.getByText('Godkänd v2')).toBeVisible();
+        expect((await getDoc(dealRef)).data()).toMatchObject({ quoteVersion: 2, quoteRevisionId: 'r2', valueSek: 2000 });
         await page.getByRole('link', { name: 'Visa i planeringen' }).click();
         await expect(page.getByLabel('Planerad vecka')).toHaveValue('2027-W03');
         await expect(page.getByTestId('planner-assignee-option-erik@brixx.se')).toHaveAttribute('aria-pressed', 'true');
