@@ -36,6 +36,7 @@ describe('ClickitUp local inventory draft', () => {
         current.clickitup['700'].sektion = 4;
         current.clickitupAccessories.stolpe = 30;
         current.clickitupCounted['accessory:stolpe'] = true;
+        current.clickitupCounted['field:1000:sektion'] = true;
         const cloud = structuredClone(oldCloud);
         cloud.clickitup['700'].dorr_h = 7;
         cloud.clickitupAccessories.stolpe = 28;
@@ -49,6 +50,30 @@ describe('ClickitUp local inventory draft', () => {
         expect(recovery.inventory.clickitup['700']).toMatchObject({ sektion: 4, dorr_h: 7 });
         expect(recovery.inventory.clickitupAccessories.stolpe).toBe(30);
         expect(recovery.inventory.clickitupCounted['accessory:stolpe']).toBe(true);
+        expect(recovery.inventory.clickitupCounted['field:1000:sektion']).toBe(true);
         expect(cloud.clickitup['700'].sektion).toBe(2);
+    });
+
+    it('migrates legacy size-level counted markers in stored drafts without false conflicts', () => {
+        const storage = createStorage();
+        storage.setItem('clickitup-inventory-draft:v1:legacy', JSON.stringify({
+            version: 1,
+            baseline: { clickitup: {}, clickitupAccessories: {}, clickitupCounted: { 'size:1200': true }, notes: '' },
+            current: { clickitup: {}, clickitupAccessories: {}, clickitupCounted: { 'size:1200': true, 'size:1000': true }, notes: '' }
+        }));
+        const draft = readClickitupInventoryDraft('legacy', storage);
+        expect(draft?.baseline.clickitupCounted).toEqual({ 'field:1200:sektion': true });
+        expect(draft?.current.clickitupCounted).toEqual({
+            'field:1200:sektion': true,
+            'field:1000:sektion': true,
+            'field:1000:dorr_h': true,
+            'field:1000:dorr_v': true,
+            'field:1000:hane_h': true,
+            'field:1000:hane_v': true
+        });
+        const cloud = { ...createDefaultInventoryData(), clickitupCounted: { 'field:1200:sektion': true } };
+        const recovery = restoreClickitupInventoryDraft(cloud, draft);
+        expect(recovery.conflicts).toEqual([]);
+        expect(recovery.inventory.clickitupCounted['field:1000:sektion']).toBe(true);
     });
 });

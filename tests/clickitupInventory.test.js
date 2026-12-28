@@ -2,15 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
     CLICKITUP_ACCESSORIES,
     CLICKITUP_SIZES,
+    formatClickitupCountKeyLabel,
     getClickitupCountProgress,
+    getClickitupFieldCountKey,
+    getClickitupFieldLabel,
     getOpeningAccessoryBalances,
+    hasSpecialDoorHaneData,
+    hasStandardDoorHaneFields,
     normalizeClickitupAccessories,
     normalizeClickitupCounted,
     normalizeStockQuantity,
     seedMissingClickitupAccessories,
     setClickitupAccessoryQuantity,
     setClickitupSizeQuantity,
-    toggleClickitupCounted
+    toggleClickitupCounted,
+    toggleClickitupFieldCounted,
+    toggleClickitupSizeCounted
 } from '../src/services/clickitupInventory';
 import { getInventoryChanges } from '../src/services/inventoryChanges';
 import { createDefaultInventoryData, normalizeStoredInventoryData } from '../src/views/inventoryData';
@@ -49,31 +56,105 @@ describe('ClickitUp inventory', () => {
         expect(getInventoryChanges(allZero, oldCloud).map((change) => change.key)).toContain('cu-accessories-initialized');
     });
 
-    it('normalizes old, partial and malformed quantities and markers', () => {
+    it('formats door and hane labels with 20 mm shorter measurements on 1000 and 1100 only', () => {
+        expect(getClickitupFieldLabel('1000', 'sektion')).toBe('Sektion');
+        expect(getClickitupFieldLabel('1000', 'dorr_h')).toBe('Dörr H (980 mm)');
+        expect(getClickitupFieldLabel('1000', 'dorr_v')).toBe('Dörr V (980 mm)');
+        expect(getClickitupFieldLabel('1000', 'hane_h')).toBe('Hane H (980 mm)');
+        expect(getClickitupFieldLabel('1000', 'hane_v')).toBe('Hane V (980 mm)');
+
+        expect(getClickitupFieldLabel('1100', 'sektion')).toBe('Sektion');
+        expect(getClickitupFieldLabel('1100', 'dorr_h')).toBe('Dörr H (1080 mm)');
+        expect(getClickitupFieldLabel('1100', 'dorr_v')).toBe('Dörr V (1080 mm)');
+        expect(getClickitupFieldLabel('1100', 'hane_h')).toBe('Hane H (1080 mm)');
+        expect(getClickitupFieldLabel('1100', 'hane_v')).toBe('Hane V (1080 mm)');
+
+        expect(getClickitupFieldLabel('700', 'dorr_h')).toBe('Dörr H');
+        expect(getClickitupFieldLabel('1200', 'dorr_h')).toBe('Dörr H');
+        expect(getClickitupFieldLabel('980 special', 'hane_v')).toBe('Hane V');
+
+        expect(hasStandardDoorHaneFields('700')).toBe(true);
+        expect(hasStandardDoorHaneFields('1000')).toBe(true);
+        expect(hasStandardDoorHaneFields('1100')).toBe(true);
+        expect(hasStandardDoorHaneFields('980 special')).toBe(true);
+        expect(hasStandardDoorHaneFields('1200')).toBe(false);
+        expect(hasStandardDoorHaneFields('2000')).toBe(false);
+
+        expect(hasSpecialDoorHaneData('1200', { '1200': { sektion: 5, dorr_h: 0, dorr_v: 0, hane_h: 0, hane_v: 0 } })).toBe(false);
+        expect(hasSpecialDoorHaneData('1200', { '1200': { sektion: 5, dorr_h: 1, dorr_v: 0, hane_h: 0, hane_v: 0 } })).toBe(true);
+        expect(formatClickitupCountKeyLabel('field:1000:dorr_h')).toBe('1000 mm – Dörr H (980 mm)');
+        expect(formatClickitupCountKeyLabel('field:980 special:sektion')).toBe('980 special – Sektion');
+    });
+
+    it('normalizes old, partial and malformed quantities and migrates legacy size markers', () => {
         expect(normalizeStockQuantity('-2')).toBe(0);
         expect(normalizeStockQuantity(1.5)).toBe(0);
         expect(normalizeStockQuantity(Infinity)).toBe(0);
         expect(normalizeClickitupAccessories({ stickfot_std_singel: '8', unknown: 7, gangjarn_hane_v: -1 })).toEqual({ stickfot_std_singel: 8, gangjarn_hane_v: 0 });
-        expect(normalizeClickitupCounted({ 'size:700': true, 'accessory:stolpe': true, 'size:bad': true, 'size:1000': 'yes' })).toEqual({ 'size:700': true, 'accessory:stolpe': true });
-        const hydrated = hydrateQuoteState({ inventoryData: { clickitupAccessories: { stolpe: 3 }, clickitupCounted: { 'accessory:stolpe': true } } });
+        expect(normalizeClickitupCounted({
+            'size:700': true,
+            'size:1200': true,
+            'field:1000:sektion': true,
+            'accessory:stolpe': true,
+            'size:bad': true,
+            'field:1000:unknown': true,
+            'size:1000': 'yes'
+        })).toEqual({
+            'field:700:sektion': true,
+            'field:700:dorr_h': true,
+            'field:700:dorr_v': true,
+            'field:700:hane_h': true,
+            'field:700:hane_v': true,
+            'field:1200:sektion': true,
+            'field:1000:sektion': true,
+            'accessory:stolpe': true
+        });
+        const hydrated = hydrateQuoteState({
+            inventoryData: {
+                clickitupAccessories: { stolpe: 3 },
+                clickitupCounted: { 'size:1200': true, 'accessory:stolpe': true }
+            }
+        });
         expect(hydrated.inventoryData.clickitupAccessories).toEqual({ stolpe: 3 });
-        expect(hydrated.inventoryData.clickitupCounted).toEqual({ 'accessory:stolpe': true });
+        expect(hydrated.inventoryData.clickitupCounted).toEqual({
+            'field:1200:sektion': true,
+            'accessory:stolpe': true
+        });
         expect(normalizeStoredInventoryData({ clickitup: { '700': { sektion: -3, dorr_h: 2.5 } } }).clickitup['700']).toEqual({ sektion: 0, dorr_h: 0, dorr_v: 0, hane_h: 0, hane_v: 0 });
     });
 
-    it('clears a checked row when its quantity changes and tracks marker-only changes', () => {
+    it('tracks per-field counting, clears only the modified field marker and accounts for special stock', () => {
         const baseline = createDefaultInventoryData();
-        const checked = toggleClickitupCounted(toggleClickitupCounted(baseline, 'size', '700'), 'accessory', 'stolpe');
-        expect(getClickitupCountProgress(checked.clickitupCounted)).toEqual({ done: 2, total: 32 });
-        expect(getInventoryChanges(checked, baseline)).toHaveLength(2);
-        expect(getInventoryChanges(checked, baseline).every((change) => !change.log)).toBe(true);
-        const changedSize = setClickitupSizeQuantity(checked, '700', 'sektion', 4);
-        expect(changedSize.clickitupCounted['size:700']).toBeUndefined();
-        const changedAccessory = setClickitupAccessoryQuantity(changedSize, 'stolpe', 5);
+        const checkedSektion = toggleClickitupFieldCounted(baseline, '1000', 'sektion');
+        const checkedWithDoorAndAccessory = toggleClickitupCounted(
+            toggleClickitupFieldCounted(checkedSektion, '1000', 'dorr_h'),
+            'accessory',
+            'stolpe'
+        );
+        expect(getClickitupCountProgress(checkedWithDoorAndAccessory.clickitupCounted, checkedWithDoorAndAccessory.clickitup)).toEqual({ done: 3, total: 48 });
+        expect(getInventoryChanges(checkedWithDoorAndAccessory, baseline)).toHaveLength(3);
+        expect(getInventoryChanges(checkedWithDoorAndAccessory, baseline).every((change) => !change.log)).toBe(true);
+
+        const changedDoor = setClickitupSizeQuantity(checkedWithDoorAndAccessory, '1000', 'dorr_h', 4);
+        expect(changedDoor.clickitupCounted[getClickitupFieldCountKey('1000', 'dorr_h')]).toBeUndefined();
+        expect(changedDoor.clickitupCounted[getClickitupFieldCountKey('1000', 'sektion')]).toBe(true);
+
+        const changedAccessory = setClickitupAccessoryQuantity(changedDoor, 'stolpe', 5);
         expect(changedAccessory.clickitupCounted['accessory:stolpe']).toBeUndefined();
         expect(changedAccessory.clickitupAccessories.stolpe).toBe(5);
         expect(getInventoryChanges(changedAccessory, baseline).flatMap((change) => change.log ? [change.log.delta] : [])).toEqual([4, 5]);
-        expect(toggleClickitupCounted(checked, 'size', '700').clickitupCounted['size:700']).toBeUndefined();
-        expect(normalizeStoredInventoryData({ ...checked, clickitupCounted: {} }).clickitup['700']).toBeUndefined();
+
+        const allSize1000 = toggleClickitupSizeCounted(changedAccessory, '1000');
+        expect(allSize1000.clickitupCounted['field:1000:sektion']).toBe(true);
+        expect(allSize1000.clickitupCounted['field:1000:dorr_h']).toBe(true);
+        expect(allSize1000.clickitupCounted['field:1000:hane_v']).toBe(true);
+        const clearedSize1000 = toggleClickitupSizeCounted(allSize1000, '1000');
+        expect(clearedSize1000.clickitupCounted['field:1000:sektion']).toBeUndefined();
+        expect(clearedSize1000.clickitupCounted['field:1000:dorr_h']).toBeUndefined();
+
+        const withSpecial1200 = setClickitupSizeQuantity(baseline, '1200', 'dorr_h', 2);
+        expect(getClickitupCountProgress(withSpecial1200.clickitupCounted, withSpecial1200.clickitup)).toEqual({ done: 0, total: 49 });
+        const countedSpecial1200 = toggleClickitupFieldCounted(withSpecial1200, '1200', 'dorr_h');
+        expect(getClickitupCountProgress(countedSpecial1200.clickitupCounted, countedSpecial1200.clickitup)).toEqual({ done: 1, total: 49 });
     });
 });

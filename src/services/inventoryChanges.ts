@@ -1,5 +1,13 @@
 import type { BahamaInventoryV2Item, ClickitupFieldKey, ClickitupStockMap, InventoryData } from '../types/contracts';
-import { CLICKITUP_ACCESSORIES, CLICKITUP_SIZES, getAccessoryLabel, getClickitupCountKey } from './clickitupInventory';
+import {
+    CLICKITUP_ACCESSORIES,
+    CLICKITUP_FIELDS as CLICKITUP_FIELD_DEFINITIONS,
+    CLICKITUP_SIZES,
+    formatClickitupCountKeyLabel,
+    getAccessoryLabel,
+    getClickitupCountKey,
+    getClickitupFieldCountKey
+} from './clickitupInventory';
 
 export interface InventoryChange {
     key: string;
@@ -162,7 +170,10 @@ export function getInventoryChanges(inventoryData: InventoryData, cloudInventory
     });
 
     const countRows = [
-        ...CLICKITUP_SIZES.map((size) => ({ key: getClickitupCountKey('size', size), label: `${size} mm` })),
+        ...CLICKITUP_SIZES.flatMap((size) => CLICKITUP_FIELD_DEFINITIONS.map((field) => {
+            const key = getClickitupFieldCountKey(size, field.key);
+            return { key, label: formatClickitupCountKeyLabel(key) };
+        })),
         ...CLICKITUP_ACCESSORIES.map(({ id }) => ({ key: getClickitupCountKey('accessory', id), label: getAccessoryLabel(id) }))
     ];
     countRows.forEach(({ key, label }) => {

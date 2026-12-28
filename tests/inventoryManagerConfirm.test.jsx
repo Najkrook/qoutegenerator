@@ -42,6 +42,7 @@ const firebaseMocks = vi.hoisted(() => {
             })
         })),
         collection: vi.fn(() => ({})),
+        setDoc: vi.fn(async () => {}),
         writeBatch: vi.fn(() => ({ set: batchSet, commit: batchCommit })),
         batchSet,
         batchCommit
@@ -290,9 +291,11 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
         });
 
         expect(container.textContent).toContain('ClickitUp lagersaldo');
+        expect(container.textContent).toContain('ClickitUp lagervärde');
+        expect(container.textContent).toContain('Tillbehör · Stickfötter');
         expect(container.textContent).toContain('Sektion');
         expect(container.textContent).toContain('Dörr H');
-        expect(container.textContent).toContain('0 av 32 rader räknade');
+        expect(container.textContent).toContain('0 av 48 rader räknade');
         const openingAction = dispatch.mock.calls.map(([action]) => action).find((action) => action.type === 'SET_INVENTORY_DATA');
         expect(Object.values(openingAction.payload.clickitupAccessories).reduce((sum, value) => sum + value, 0)).toBe(843);
 

@@ -6,6 +6,7 @@ import { db, doc, getDoc } from '../services/firebase';
 import { InventoryTable } from '../components/features/InventoryTable';
 import { ClickitupStockGrid } from '../components/features/ClickitupStockGrid';
 import { ClickitupAccessoryStock } from '../components/features/ClickitupAccessoryStock';
+import { ClickitupInventoryValueDashboard } from '../components/features/ClickitupInventoryValueDashboard';
 import { InventoryItemModal } from '../components/features/InventoryItemModal';
 import { PendingChangesPanel } from '../components/features/PendingChangesPanel';
 import {
@@ -29,7 +30,16 @@ import {
 } from '../services/notificationService';
 import { getErrorMessage } from '../utils/runtime';
 import { useInventoryWorkflow } from '../services/useInventoryWorkflow';
-import { getAccessoryLabel, getClickitupCountProgress, seedMissingClickitupAccessories, setClickitupAccessoryQuantity, setClickitupSizeQuantity, toggleClickitupCounted } from '../services/clickitupInventory';
+import {
+    formatClickitupCountKeyLabel,
+    getClickitupCountProgress,
+    seedMissingClickitupAccessories,
+    setClickitupAccessoryQuantity,
+    setClickitupSizeQuantity,
+    toggleClickitupCounted,
+    toggleClickitupFieldCounted,
+    toggleClickitupSizeCounted
+} from '../services/clickitupInventory';
 import {
     clearClickitupInventoryDraft,
     createClickitupDraftSnapshot,
@@ -199,7 +209,7 @@ export function InventoryManager(_props: InventoryManagerProps) {
     const inventoryRoute = readInventoryRouteState(searchParams);
     const clickitupRoute = readClickitupInventoryRoute(searchParams);
     const activeLine = clickitupRoute.line;
-    const countProgress = getClickitupCountProgress(inventoryData.clickitupCounted);
+    const countProgress = getClickitupCountProgress(inventoryData.clickitupCounted, inventoryData.clickitup);
     const storagePresentation = useMemo(
         () => getStoragePresentation(sortedBahamaItems),
         [sortedBahamaItems]
@@ -259,9 +269,7 @@ export function InventoryManager(_props: InventoryManagerProps) {
                 const recovery = restoreClickitupInventoryDraft(loadedInventory, localDraft);
                 const resumedInventory = restoreClickitupInventoryDraft(workingInventory, localDraft).inventory;
                 const hasConflict = recovery.conflicts.length > 0;
-                const conflictLabels = recovery.conflicts.slice(0, 3).map((item) => item.startsWith('accessory:')
-                    ? getAccessoryLabel(item.slice('accessory:'.length))
-                    : item.startsWith('size:') ? `Storlek ${item.slice('size:'.length)}` : getAccessoryLabel(item));
+                const conflictLabels = recovery.conflicts.slice(0, 3).map((item) => formatClickitupCountKeyLabel(item));
                 const choice = await confirmChoiceAction({
                     title: hasConflict ? 'Molnlagret har ändrats' : 'Återuppta inventering?',
                     message: hasConflict
@@ -483,6 +491,16 @@ export function InventoryManager(_props: InventoryManagerProps) {
 
     const handleToggleCounted = (type: 'size' | 'accessory', id: string) => {
         const next = toggleClickitupCounted(inventoryData, type, id);
+        if (next !== inventoryData) dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+    };
+
+    const handleToggleFieldCounted = (size: string, field: ClickitupFieldKey) => {
+        const next = toggleClickitupFieldCounted(inventoryData, size, field);
+        if (next !== inventoryData) dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+    };
+
+    const handleToggleSizeCounted = (size: string, fields: readonly ClickitupFieldKey[]) => {
+        const next = toggleClickitupSizeCounted(inventoryData, size, fields);
         if (next !== inventoryData) dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
     };
 
@@ -782,6 +800,10 @@ export function InventoryManager(_props: InventoryManagerProps) {
                     </div>
                 ) : (
                     <div className="min-h-0 flex-1 space-y-4 p-3 pb-24 sm:p-4 md:p-6 md:pb-6">
+                        <ClickitupInventoryValueDashboard
+                            inventoryData={inventoryData}
+                            cloudInventoryData={cloudInventoryData}
+                        />
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#10161b] p-3 sm:p-4">
                             <div>
                                 <p className="m-0 text-sm font-semibold text-slate-100">{countProgress.done} av {countProgress.total} rader räknade</p>
@@ -823,7 +845,8 @@ export function InventoryManager(_props: InventoryManagerProps) {
                                     inventoryData={inventoryData}
                                     cloudInventoryData={cloudInventoryData}
                                     onSetStock={handleSetStock}
-                                    onToggleCounted={handleToggleCounted}
+                                    onToggleFieldCounted={handleToggleFieldCounted}
+                                    onToggleSizeCounted={handleToggleSizeCounted}
                                 />
                             ) : (
                                 <ClickitupAccessoryStock

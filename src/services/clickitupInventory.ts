@@ -10,6 +10,17 @@ export const CLICKITUP_FIELDS = [
     { key: 'hane_v', label: 'Hane V' }
 ] as const;
 
+export const CLICKITUP_DOOR_HANE_FIELDS: readonly ClickitupFieldKey[] = ['dorr_h', 'dorr_v', 'hane_h', 'hane_v'];
+
+const STANDARD_DOOR_HANE_SIZES = new Set<string>(['700', '1000', '1100', '980 special']);
+const ALL_FIELD_KEYS: readonly ClickitupFieldKey[] = CLICKITUP_FIELDS.map((field) => field.key);
+const SECTION_ONLY_FIELDS: readonly ClickitupFieldKey[] = ['sektion'];
+
+const DOOR_HANE_MEASUREMENT_MM: Readonly<Record<string, number>> = {
+    '1000': 980,
+    '1100': 1080
+};
+
 export const CLICKITUP_ACCESSORIES = [
     { id: 'stickfot_std_singel', group: 'Standard', label: 'Singel', openingBalance: 206 },
     { id: 'stickfot_std_dubbel', group: 'Standard', label: 'Dubbel', openingBalance: 178 },
@@ -33,13 +44,56 @@ export const CLICKITUP_ACCESSORIES = [
 ] as const;
 
 export type ClickitupAccessoryId = typeof CLICKITUP_ACCESSORIES[number]['id'];
-export type ClickitupCountKey = `size:${string}` | `accessory:${ClickitupAccessoryId}`;
+export type ClickitupCountKey = `field:${string}:${ClickitupFieldKey}` | `accessory:${ClickitupAccessoryId}`;
 
+const validSizes = new Set<string>(CLICKITUP_SIZES);
+const validFields = new Set<string>(ALL_FIELD_KEYS);
 const accessoryIds = new Set<string>(CLICKITUP_ACCESSORIES.map((item) => item.id));
-const countKeys = new Set<string>([
-    ...CLICKITUP_SIZES.map((size) => `size:${size}`),
+const validAccessoryCountKeys = new Set<string>(CLICKITUP_ACCESSORIES.map((item) => `accessory:${item.id}`));
+const validFieldCountKeys = new Set<string>(
+    CLICKITUP_SIZES.flatMap((size) => ALL_FIELD_KEYS.map((field) => `field:${size}:${field}`))
+);
+const standardCountKeys = new Set<string>([
+    ...CLICKITUP_SIZES.flatMap((size) => getStandardClickitupFieldsForSize(size).map((field) => `field:${size}:${field}`)),
     ...CLICKITUP_ACCESSORIES.map((item) => `accessory:${item.id}`)
 ]);
+
+export function hasStandardDoorHaneFields(size: string): boolean {
+    return STANDARD_DOOR_HANE_SIZES.has(size);
+}
+
+export function getStandardClickitupFieldsForSize(size: string): readonly ClickitupFieldKey[] {
+    return hasStandardDoorHaneFields(size) ? ALL_FIELD_KEYS : SECTION_ONLY_FIELDS;
+}
+
+export function getClickitupDoorHaneMeasurementMm(size: string): number | null {
+    return DOOR_HANE_MEASUREMENT_MM[size] ?? null;
+}
+
+export function getClickitupFieldLabel(size: string, fieldKey: ClickitupFieldKey): string {
+    const field = CLICKITUP_FIELDS.find((candidate) => candidate.key === fieldKey);
+    const baseLabel = field?.label ?? fieldKey;
+    if (fieldKey === 'sektion') return baseLabel;
+    const measurementMm = getClickitupDoorHaneMeasurementMm(size);
+    return measurementMm ? `${baseLabel} (${measurementMm} mm)` : baseLabel;
+}
+
+export function getClickitupFieldCountKey(size: string, field: ClickitupFieldKey): string {
+    return `field:${size}:${field}`;
+}
+
+export function hasSpecialDoorHaneData(
+    size: string,
+    stock: ClickitupStockMap,
+    savedStock?: ClickitupStockMap,
+    counted?: Record<string, true>
+): boolean {
+    return CLICKITUP_DOOR_HANE_FIELDS.some((field) =>
+        (stock[size]?.[field] || 0) > 0
+        || (savedStock?.[size]?.[field] || 0) > 0
+        || counted?.[getClickitupFieldCountKey(size, field)] === true
+    );
+}
 
 export function normalizeStockQuantity(value: unknown): number {
     const number = typeof value === 'number' || typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
@@ -53,7 +107,22 @@ export function normalizeClickitupAccessories(value: unknown): Record<string, nu
 
 export function normalizeClickitupCounted(value: unknown): Record<string, true> {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    return Object.fromEntries(Object.entries(value).filter(([key, counted]) => countKeys.has(key) && counted === true).map(([key]) => [key, true]));
+    const normalized: Record<string, true> = {};
+    for (const [key, counted] of Object.entries(value)) {
+        if (counted !== true) continue;
+        if (validFieldCountKeys.has(key) || validAccessoryCountKeys.has(key)) {
+            normalized[key] = true;
+            continue;
+        }
+        if (key.startsWith('size:')) {
+            const size = key.slice('size:'.length);
+            if (!validSizes.has(size)) continue;
+            for (const field of getStandardClickitupFieldsForSize(size)) {
+                normalized[getClickitupFieldCountKey(size, field)] = true;
+            }
+        }
+    }
+    return normalized;
 }
 
 export function getOpeningAccessoryBalances(): Record<string, number> {
@@ -69,15 +138,29 @@ export function getClickitupCountKey(type: 'size' | 'accessory', id: string): st
     return `${type}:${id}`;
 }
 
-export function getClickitupCountProgress(counted: Record<string, true>): { done: number; total: number } {
-    return { done: Object.keys(counted).filter((key) => countKeys.has(key)).length, total: countKeys.size };
+export function getClickitupCountProgress(counted: Record<string, true>, stock?: ClickitupStockMap): { done: number; total: number } {
+    const trackedKeys = new Set<string>(standardCountKeys);
+    for (const size of CLICKITUP_SIZES) {
+        if (hasStandardDoorHaneFields(size)) continue;
+        for (const field of CLICKITUP_DOOR_HANE_FIELDS) {
+            const key = getClickitupFieldCountKey(size, field);
+            if ((stock?.[size]?.[field] || 0) > 0 || counted[key] === true) {
+                trackedKeys.add(key);
+            }
+        }
+    }
+    let done = 0;
+    for (const key of trackedKeys) {
+        if (counted[key] === true) done += 1;
+    }
+    return { done, total: trackedKeys.size };
 }
 
 export function setClickitupSizeQuantity(inventory: InventoryData, size: string, field: ClickitupFieldKey, value: number): InventoryData {
     const quantity = normalizeStockQuantity(value);
     if ((inventory.clickitup[size]?.[field] || 0) === quantity) return inventory;
     const clickitupCounted = { ...inventory.clickitupCounted };
-    delete clickitupCounted[getClickitupCountKey('size', size)];
+    delete clickitupCounted[getClickitupFieldCountKey(size, field)];
     return {
         ...inventory,
         clickitup: {
@@ -100,9 +183,39 @@ export function setClickitupAccessoryQuantity(inventory: InventoryData, id: stri
     };
 }
 
+export function toggleClickitupFieldCounted(inventory: InventoryData, size: string, field: ClickitupFieldKey): InventoryData {
+    const key = getClickitupFieldCountKey(size, field);
+    if (!validFieldCountKeys.has(key)) return inventory;
+    const clickitupCounted = { ...inventory.clickitupCounted };
+    if (clickitupCounted[key]) delete clickitupCounted[key];
+    else clickitupCounted[key] = true;
+    return { ...inventory, clickitupCounted };
+}
+
+export function toggleClickitupSizeCounted(
+    inventory: InventoryData,
+    size: string,
+    fields: readonly ClickitupFieldKey[] = getStandardClickitupFieldsForSize(size)
+): InventoryData {
+    const keys = fields
+        .map((field) => getClickitupFieldCountKey(size, field))
+        .filter((key) => validFieldCountKeys.has(key));
+    if (keys.length === 0) return inventory;
+    const clickitupCounted = { ...inventory.clickitupCounted };
+    const allCounted = keys.every((key) => clickitupCounted[key] === true);
+    for (const key of keys) {
+        if (allCounted) delete clickitupCounted[key];
+        else clickitupCounted[key] = true;
+    }
+    return { ...inventory, clickitupCounted };
+}
+
 export function toggleClickitupCounted(inventory: InventoryData, type: 'size' | 'accessory', id: string): InventoryData {
-    const key = getClickitupCountKey(type, id);
-    if (!countKeys.has(key)) return inventory;
+    if (type === 'size') {
+        return toggleClickitupSizeCounted(inventory, id);
+    }
+    const key = getClickitupCountKey('accessory', id);
+    if (!validAccessoryCountKeys.has(key)) return inventory;
     const clickitupCounted = { ...inventory.clickitupCounted };
     if (clickitupCounted[key]) delete clickitupCounted[key];
     else clickitupCounted[key] = true;
@@ -112,6 +225,28 @@ export function toggleClickitupCounted(inventory: InventoryData, type: 'size' | 
 export function getAccessoryLabel(id: string): string {
     const item = CLICKITUP_ACCESSORIES.find((candidate) => candidate.id === id);
     return item ? `${item.group === 'Gångjärn' || item.group === 'Stolpe och smådelar' ? '' : `${item.group} `}${item.label}` : id;
+}
+
+export function formatClickitupCountKeyLabel(key: string): string {
+    if (key.startsWith('accessory:')) {
+        return getAccessoryLabel(key.slice('accessory:'.length));
+    }
+    if (key.startsWith('field:')) {
+        const rest = key.slice('field:'.length);
+        const separatorIndex = rest.lastIndexOf(':');
+        if (separatorIndex > 0) {
+            const size = rest.slice(0, separatorIndex);
+            const field = rest.slice(separatorIndex + 1) as ClickitupFieldKey;
+            if (validSizes.has(size) && validFields.has(field)) {
+                const sizeLabel = /^\d+$/.test(size) ? `${size} mm` : size;
+                return `${sizeLabel} – ${getClickitupFieldLabel(size, field)}`;
+            }
+        }
+    }
+    if (key.startsWith('size:')) {
+        return `Storlek ${key.slice('size:'.length)}`;
+    }
+    return getAccessoryLabel(key);
 }
 
 export function normalizeClickitupStockMap(value: unknown): ClickitupStockMap {
