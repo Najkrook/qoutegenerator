@@ -33,6 +33,7 @@ import { catalogData as defaultCatalogData } from '../data/catalog';
 import { calculateContractingWorkSummary } from './contractingWork';
 import { normalizeExportLanguage, translateQuoteTotalsRowModel } from './exportLocalization';
 import { normalizeQuoteCommercialSnapshot } from './quoteCommercialSnapshot';
+import { normalizeBahamaAccessoryItems } from './bahamaAccessoryInventory';
 import { normalizeClickitupAccessories, normalizeClickitupCounted } from './clickitupInventory';
 import { normalizeOtherInventoryItems } from './otherInventory';
 
@@ -243,6 +244,7 @@ function cloneInventoryData(value: unknown): InventoryData {
     return {
         bahama: Array.isArray(source.bahama) ? source.bahama.map(cloneBahamaInventoryItem) : [],
         bahamaV2: Array.isArray(source.bahamaV2) ? source.bahamaV2.map(cloneBahamaInventoryV2Item) : [],
+        bahamaAccessories: normalizeBahamaAccessoryItems(source.bahamaAccessories),
         clickitup: cloneClickitupStockMap(source.clickitup),
         clickitupAccessories: normalizeClickitupAccessories(source.clickitupAccessories),
         clickitupCounted: normalizeClickitupCounted(source.clickitupCounted),

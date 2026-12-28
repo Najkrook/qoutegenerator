@@ -12,6 +12,7 @@ import type {
     UnknownRecord
 } from '../types/contracts';
 import { createBahamaQrId } from '../services/bahamaQrService';
+import { normalizeBahamaAccessoryItems } from '../services/bahamaAccessoryInventory';
 import { normalizeClickitupAccessories, normalizeClickitupCounted, normalizeStockQuantity } from '../services/clickitupInventory';
 import { normalizeOtherInventoryItems } from '../services/otherInventory';
 
@@ -43,6 +44,7 @@ export function createDefaultInventoryData(): InventoryData {
     return {
         bahama: [],
         bahamaV2: [],
+        bahamaAccessories: [],
         clickitup: {},
         clickitupAccessories: {},
         clickitupCounted: {},
@@ -271,7 +273,10 @@ export function normalizeStoredInventoryData(value: unknown): InventoryData {
 
     const notes = typeof value.notes === 'string' ? value.notes : '';
     return {
-        bahama, bahamaV2, clickitup,
+        bahama,
+        bahamaV2,
+        bahamaAccessories: normalizeBahamaAccessoryItems(value.bahamaAccessories),
+        clickitup,
         clickitupAccessories: normalizeClickitupAccessories(value.clickitupAccessories),
         clickitupCounted: normalizeClickitupCounted(value.clickitupCounted),
         otherItems: normalizeOtherInventoryItems(value.otherItems),

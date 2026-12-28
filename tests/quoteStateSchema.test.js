@@ -82,7 +82,7 @@ describe('quoteStateSchema', () => {
         expect(hydrated.customerInfo.customerReference).toBe('ER-14');
         expect(hydrated.quoteValidityDays).toBe(14);
         expect(hydrated.customerInfo.validity).toBe('14 dagar');
-        expect(hydrated.inventoryData).toEqual({ bahama: [], bahamaV2: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' });
+        expect(hydrated.inventoryData).toEqual({ bahama: [], bahamaV2: [], bahamaAccessories: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' });
         expect(hydrated.hideZeroDiscountReferencesInPdf).toBe(false);
         expect(hydrated.pdfThemeId).toBe('brixx');
         expect(hydrated.exportLanguage).toBe('sv');
@@ -379,7 +379,7 @@ describe('quoteStateSchema', () => {
 
         expect(hydrated.customerInfo).toEqual(createInitialQuoteState().customerInfo);
         expect(hydrated.gridSelections).toEqual({});
-        expect(hydrated.inventoryData).toEqual({ bahama: [], bahamaV2: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' });
+        expect(hydrated.inventoryData).toEqual({ bahama: [], bahamaV2: [], bahamaAccessories: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' });
         expect(hydrated.contractingWork).toEqual(createInitialQuoteState().contractingWork);
     });
 
@@ -449,6 +449,7 @@ describe('quoteStateSchema', () => {
                 updatedByUid: 'admin-1',
                 updatedByEmail: 'admin@example.com'
             }],
+            bahamaAccessories: [],
             clickitup: {
                 '3m': { sektion: 2, dorr_h: 3, dorr_v: 0, hane_h: 0, hane_v: 4 },
                 broken: { sektion: 0, dorr_h: 0, dorr_v: 0, hane_h: 0, hane_v: 0 }

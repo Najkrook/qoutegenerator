@@ -19,6 +19,8 @@ describe('inventory URL state', () => {
         expect(readInventoryRouteState('?view=list')).toEqual({ view: 'list', rack: 1 });
         expect(getInventoryRouteSearch('map')).toBe('');
         expect(getInventoryRouteSearch('list')).toBe('?view=list');
+        expect(getInventoryRouteSearch('accessories')).toBe('?view=accessories');
+        expect(readInventoryRouteState('?view=accessories')).toEqual({ view: 'accessories', rack: 1 });
     });
 
     it('round-trips a selected Grenställ and safely normalizes invalid query values', () => {

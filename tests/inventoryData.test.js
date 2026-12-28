@@ -28,6 +28,7 @@ describe('inventoryData helpers', () => {
                 Belysning: 'Classic Light'
             }],
             bahamaV2: [],
+            bahamaAccessories: [],
             clickitup: {
                 '3m': { sektion: 2, dorr_h: 1, dorr_v: 0, hane_h: 0, hane_v: 4 },
                 bad: DEFAULT_CLICKITUP_ENTRY
@@ -69,6 +70,7 @@ describe('inventoryData helpers', () => {
             clickitup: {
                 '4m': { sektion: 1, dorr_h: 2, dorr_v: 3, hane_h: 4, hane_v: 5 }
             },
+            bahamaAccessories: [],
             clickitupAccessories: {},
             clickitupCounted: {},
             otherItems: [],
@@ -106,6 +108,7 @@ describe('inventoryData helpers', () => {
             clickitup: {
                 '4m': { sektion: 1, dorr_h: 2, dorr_v: 3, hane_h: 4, hane_v: 5 }
             },
+            bahamaAccessories: [],
             clickitupAccessories: {},
             clickitupCounted: {},
             otherItems: [],

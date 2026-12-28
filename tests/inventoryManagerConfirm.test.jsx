@@ -283,6 +283,14 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
 
     it('switches between BaHaMa and ClickitUp without changing ClickitUp grid flow', async () => {
         const { container, dispatch } = await renderInventoryManager();
+        const bahamaAccessoriesTab = Array.from(container.querySelectorAll('[role="tab"]')).find((button) => button.textContent === 'Tillbehör');
+        await act(async () => {
+            bahamaAccessoriesTab.click();
+            await Promise.resolve();
+        });
+        expect(container.querySelector('[data-testid="inventory-location"]').textContent).toBe('/inventory?view=accessories');
+        expect(container.textContent).toContain('Inga BaHaMa-tillbehör inlagda ännu');
+
         const clickitupButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'ClickitUp');
 
         await act(async () => {

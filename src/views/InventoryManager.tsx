@@ -8,6 +8,7 @@ import { ClickitupStockGrid } from '../components/features/ClickitupStockGrid';
 import { ClickitupAccessoryStock } from '../components/features/ClickitupAccessoryStock';
 import { ClickitupInventoryValueDashboard } from '../components/features/ClickitupInventoryValueDashboard';
 import { OtherInventoryStock } from '../components/features/OtherInventoryStock';
+import { BahamaAccessoryStock } from '../components/features/BahamaAccessoryStock';
 import { InventoryItemModal } from '../components/features/InventoryItemModal';
 import { PendingChangesPanel } from '../components/features/PendingChangesPanel';
 import {
@@ -49,6 +50,16 @@ import {
     writeClickitupInventoryDraft
 } from '../services/clickitupInventoryDraft';
 import {
+    addBahamaAccessoryItem,
+    getBahamaAccessoryCountProgress,
+    removeBahamaAccessoryItem,
+    resetBahamaAccessoryCounted,
+    setBahamaAccessoryQuantity,
+    toggleBahamaAccessoryCounted,
+    updateBahamaAccessoryItem,
+    type BahamaAccessoryDraftInput
+} from '../services/bahamaAccessoryInventory';
+import {
     addOtherInventoryItem,
     getOtherInventoryCountProgress,
     removeOtherInventoryItem,
@@ -78,6 +89,7 @@ import {
     type InventoryView
 } from '../navigation/inventoryLinks';
 import type {
+    BahamaAccessoryItem,
     BahamaInventoryStatus,
     BahamaInventoryV2Item,
     ClickitupFieldKey,
@@ -91,7 +103,8 @@ type InspectorMode = 'view' | 'create' | 'edit';
 
 interface InventoryViewTabsProps {
     view: InventoryView;
-    onChange: (view: 'map' | 'list') => void;
+    accessoryCount: number;
+    onChange: (view: 'map' | 'list' | 'accessories') => void;
 }
 
 const DEFAULT_INVENTORY_DATA: InventoryData = createDefaultInventoryData();
@@ -104,15 +117,15 @@ const STATUS_LABELS: Record<BahamaInventoryStatus, string> = {
     sold: 'Såld'
 };
 
-function InventoryViewTabs({ view, onChange }: InventoryViewTabsProps) {
+function InventoryViewTabs({ view, accessoryCount, onChange }: InventoryViewTabsProps) {
     return (
         <div className="inline-flex overflow-hidden rounded-lg border border-white/15 bg-[#10171c]" role="tablist" aria-label="Visningsläge för BaHaMa-lagret">
             <button
                 type="button"
                 role="tab"
-                aria-selected={view !== 'list'}
+                aria-selected={view !== 'list' && view !== 'accessories'}
                 onClick={() => onChange('map')}
-                className={`min-w-32 px-4 py-2.5 text-sm font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f0dfc2] ${view !== 'list' ? 'bg-[#eadfce] text-[#17130f]' : 'text-slate-300 hover:bg-white/5'}`}
+                className={`min-w-28 px-4 py-2.5 text-sm font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f0dfc2] ${view !== 'list' && view !== 'accessories' ? 'bg-[#eadfce] text-[#17130f]' : 'text-slate-300 hover:bg-white/5'}`}
             >
                 Lagerkarta
             </button>
@@ -121,9 +134,18 @@ function InventoryViewTabs({ view, onChange }: InventoryViewTabsProps) {
                 role="tab"
                 aria-selected={view === 'list'}
                 onClick={() => onChange('list')}
-                className={`min-w-28 border-l border-white/10 px-4 py-2.5 text-sm font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f0dfc2] ${view === 'list' ? 'bg-[#eadfce] text-[#17130f]' : 'text-slate-300 hover:bg-white/5'}`}
+                className={`min-w-24 border-l border-white/10 px-4 py-2.5 text-sm font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f0dfc2] ${view === 'list' ? 'bg-[#eadfce] text-[#17130f]' : 'text-slate-300 hover:bg-white/5'}`}
             >
                 Lista
+            </button>
+            <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'accessories'}
+                onClick={() => onChange('accessories')}
+                className={`min-w-28 border-l border-white/10 px-4 py-2.5 text-sm font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f0dfc2] ${view === 'accessories' ? 'bg-[#eadfce] text-[#17130f]' : 'text-slate-300 hover:bg-white/5'}`}
+            >
+                Tillbehör{accessoryCount > 0 ? ` (${accessoryCount})` : ''}
             </button>
         </div>
     );
@@ -211,6 +233,9 @@ export function InventoryManager(_props: InventoryManagerProps) {
         updateBaseline: (payload) => dispatch({ type: 'SET_CLOUD_INVENTORY_DATA', payload })
     });
     const bahamaItems = inventoryData.bahamaV2 || [];
+    const bahamaAccessories = inventoryData.bahamaAccessories || [];
+    const cloudBahamaAccessories = cloudInventoryData.bahamaAccessories || [];
+    const bahamaAccessoryProgress = getBahamaAccessoryCountProgress(bahamaAccessories);
     const sortedBahamaItems = useMemo(() => sortBahamaItems(bahamaItems), [bahamaItems]);
     const selectedItem = useMemo(
         () => sortedBahamaItems.find((item) => item.qrId === selectedBahamaQrId) || null,
@@ -594,6 +619,61 @@ export function InventoryManager(_props: InventoryManagerProps) {
         dispatch({ type: 'SET_INVENTORY_DATA', payload: resetOtherInventoryCounted(inventoryData) });
     };
 
+    const handleAddBahamaAccessory = (input: BahamaAccessoryDraftInput) => {
+        const next = addBahamaAccessoryItem(inventoryData, input);
+        if (next !== inventoryData) {
+            dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+            notifySuccess('BaHaMa-tillbehör tillagt');
+        }
+    };
+
+    const handleUpdateBahamaAccessory = (id: string, updates: BahamaAccessoryDraftInput) => {
+        const next = updateBahamaAccessoryItem(inventoryData, id, updates);
+        if (next !== inventoryData) {
+            dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+            notifySuccess('BaHaMa-tillbehör uppdaterat');
+        }
+    };
+
+    const handleSetBahamaAccessoryQuantity = (id: string, value: number) => {
+        const next = setBahamaAccessoryQuantity(inventoryData, id, value);
+        if (next !== inventoryData) dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+    };
+
+    const handleToggleBahamaAccessoryCounted = (id: string) => {
+        const next = toggleBahamaAccessoryCounted(inventoryData, id);
+        if (next !== inventoryData) dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+    };
+
+    const handleDeleteBahamaAccessory = async (item: BahamaAccessoryItem) => {
+        const confirmed = await confirmAction({
+            title: 'Ta bort tillbehör',
+            message: `Ta bort "${item.name}" från BaHaMa-tillbehör?`,
+            confirmText: 'Ta bort',
+            cancelText: 'Avbryt',
+            tone: 'danger'
+        });
+        if (!confirmed) return;
+        const next = removeBahamaAccessoryItem(inventoryData, item.id);
+        if (next !== inventoryData) {
+            dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+            notifySuccess('BaHaMa-tillbehör borttaget');
+        }
+    };
+
+    const handleNewBahamaAccessoryRound = async () => {
+        if (bahamaAccessoryProgress.done === 0) return;
+        const confirmed = await confirmAction({
+            title: 'Starta ny inventeringsrunda',
+            message: 'Rensa alla avprickningar för BaHaMa-tillbehör? Lagersaldona behålls.',
+            confirmText: 'Rensa avprickningar',
+            cancelText: 'Avbryt',
+            tone: 'danger'
+        });
+        if (!confirmed) return;
+        dispatch({ type: 'SET_INVENTORY_DATA', payload: resetBahamaAccessoryCounted(inventoryData) });
+    };
+
     const handleCommit = async () => {
         if (!user) {
             notifyError('Du måste vara inloggad för att spara ändringar.');
@@ -730,7 +810,7 @@ export function InventoryManager(_props: InventoryManagerProps) {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            {activeLine === 'bahama' && (
+                            {activeLine === 'bahama' && inventoryRoute.view !== 'accessories' && (
                                 <button
                                     type="button"
                                     onClick={handleCreateItem}
@@ -781,16 +861,83 @@ export function InventoryManager(_props: InventoryManagerProps) {
                         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                             <InventoryViewTabs
                                 view={inventoryRoute.view}
+                                accessoryCount={bahamaAccessories.length}
                                 onChange={(view) => navigateInventory(view)}
                             />
                             <p className="m-0 text-sm text-slate-500">
                                 {inventoryRoute.view === 'list'
                                     ? `${filteredBahamaItems.length} av ${bahamaItems.length} artiklar`
-                                    : '40 Lagerplatser · 4 Grenställ'}
+                                    : inventoryRoute.view === 'accessories'
+                                        ? `${bahamaAccessories.length} tillbehörsartiklar`
+                                        : '40 Lagerplatser · 4 Grenställ'}
                             </p>
                         </div>
 
-                        {inventoryRoute.view === 'list' ? (
+                        {inventoryRoute.view === 'accessories' ? (
+                            <div className="space-y-4 pb-20 md:pb-0">
+                                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#10161b] p-3 sm:p-4">
+                                    <div>
+                                        <p className="m-0 text-sm font-semibold text-slate-100">
+                                            {bahamaAccessoryProgress.total > 0
+                                                ? `${bahamaAccessoryProgress.done} av ${bahamaAccessoryProgress.total} BaHaMa-tillbehör räknade`
+                                                : 'Inga BaHaMa-tillbehör att räkna ännu'}
+                                        </p>
+                                        <p className="m-0 mt-1 text-xs text-slate-400">Saldot sparas först när du väljer Spara ändringar.</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => { void handleNewBahamaAccessoryRound(); }}
+                                        disabled={bahamaAccessoryProgress.done === 0}
+                                        className="min-h-11 rounded-lg border border-white/15 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                                    >
+                                        Ny inventeringsrunda
+                                    </button>
+                                </div>
+                                <section className="rounded-xl border border-white/10 bg-[#10161b] p-3 sm:p-4">
+                                    <BahamaAccessoryStock
+                                        items={bahamaAccessories}
+                                        cloudItems={cloudBahamaAccessories}
+                                        onAddItem={handleAddBahamaAccessory}
+                                        onUpdateItem={handleUpdateBahamaAccessory}
+                                        onSetQuantity={handleSetBahamaAccessoryQuantity}
+                                        onToggleCounted={handleToggleBahamaAccessoryCounted}
+                                        onDeleteItem={(item) => { void handleDeleteBahamaAccessory(item); }}
+                                    />
+                                </section>
+                                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+                                    <section className="rounded-lg border border-white/10 bg-[#10161b] p-5">
+                                        <label className="flex flex-col gap-2">
+                                            <span className="text-[11px] font-semibold uppercase text-slate-500">Noteringar</span>
+                                            <textarea
+                                                value={inventoryData.notes || ''}
+                                                onChange={(event) => {
+                                                    dispatch({
+                                                        type: 'SET_INVENTORY_DATA',
+                                                        payload: { ...inventoryData, notes: event.target.value }
+                                                    });
+                                                }}
+                                                className="min-h-32 rounded-md border border-white/10 bg-[#12191f] px-3 py-2 text-sm text-slate-100 outline-none focus:border-[#e8e1d4]"
+                                            />
+                                        </label>
+                                    </section>
+                                    <PendingChangesPanel
+                                        changes={changes}
+                                        onCommit={handleCommit}
+                                        isSaving={isSaving}
+                                    />
+                                </div>
+                                <div className="sticky bottom-0 z-10 -mx-4 border-t border-white/15 bg-[#0f1418]/95 p-3 backdrop-blur md:hidden">
+                                    <button
+                                        type="button"
+                                        onClick={() => { void handleCommit(); }}
+                                        disabled={!changesPending || isSaving}
+                                        className="min-h-12 w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-bold text-[#08150f] disabled:cursor-not-allowed disabled:opacity-45"
+                                    >
+                                        {isSaving ? 'Sparar...' : `Spara ändringar${changesPending ? ` (${changes.length})` : ''}`}
+                                    </button>
+                                </div>
+                            </div>
+                        ) : inventoryRoute.view === 'list' ? (
                             <div className="grid min-h-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
                                 <section className="flex min-h-0 flex-col gap-4" aria-label="BaHaMa lagerlista">
                                     <div className="grid gap-3 rounded-lg border border-white/10 bg-[#10161b] p-3 md:grid-cols-[minmax(220px,1fr)_180px_180px]">

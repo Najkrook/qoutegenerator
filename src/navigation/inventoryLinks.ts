@@ -1,6 +1,6 @@
 import type { BahamaRackNumber } from '../services/bahamaStorageLocation';
 
-export type InventoryView = 'map' | 'list' | 'rack';
+export type InventoryView = 'map' | 'list' | 'rack' | 'accessories';
 
 export interface InventoryRouteState {
     view: InventoryView;
@@ -43,6 +43,9 @@ export function readInventoryRouteState(search: string | URLSearchParams): Inven
 
     if (view === 'list') {
         return { view: 'list', rack: 1 };
+    }
+    if (view === 'accessories') {
+        return { view: 'accessories', rack: 1 };
     }
     if (view === 'rack') {
         return { view: 'rack', rack: parseRackNumber(params.get('rack')) };

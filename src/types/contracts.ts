@@ -242,9 +242,28 @@ export interface OtherInventoryItem {
     counted: boolean;
 }
 
+export type BahamaAccessoryCategory = 'hylsor-fotter' | 'textildukar' | 'profilror' | 'ovrigt';
+export type BahamaAccessoryCondition = 'new' | 'used';
+
+export interface BahamaAccessoryItem {
+    id: string;
+    category: BahamaAccessoryCategory;
+    name: string;
+    model: string;
+    size: string;
+    textile: string;
+    frameColor: string;
+    withValance: boolean;
+    condition: BahamaAccessoryCondition;
+    quantity: number;
+    note: string;
+    counted: boolean;
+}
+
 export interface InventoryData {
     bahama: BahamaInventoryItem[];
     bahamaV2: BahamaInventoryV2Item[];
+    bahamaAccessories?: BahamaAccessoryItem[];
     clickitup: ClickitupStockMap;
     clickitupAccessories: Record<string, number>;
     clickitupCounted: Record<string, true>;
@@ -255,6 +274,7 @@ export interface InventoryData {
 export interface RawPersistedInventoryData extends UnknownRecord {
     bahama?: unknown;
     bahamaV2?: unknown;
+    bahamaAccessories?: unknown;
     clickitup?: unknown;
     clickitupAccessories?: unknown;
     clickitupCounted?: unknown;

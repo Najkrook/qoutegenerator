@@ -1,4 +1,11 @@
-import type { BahamaInventoryV2Item, ClickitupFieldKey, ClickitupStockMap, InventoryData, OtherInventoryItem } from '../types/contracts';
+import type {
+    BahamaAccessoryItem,
+    BahamaInventoryV2Item,
+    ClickitupFieldKey,
+    ClickitupStockMap,
+    InventoryData,
+    OtherInventoryItem
+} from '../types/contracts';
 import {
     CLICKITUP_ACCESSORIES,
     CLICKITUP_FIELDS as CLICKITUP_FIELD_DEFINITIONS,
@@ -8,6 +15,10 @@ import {
     getClickitupCountKey,
     getClickitupFieldCountKey
 } from './clickitupInventory';
+import {
+    formatBahamaAccessorySpecs,
+    getBahamaAccessoryCategoryLabel
+} from './bahamaAccessoryInventory';
 import { getOtherInventoryCategoryLabel } from './otherInventory';
 
 export interface InventoryChange {
@@ -116,6 +127,128 @@ export function getInventoryChanges(inventoryData: InventoryData, cloudInventory
                 color: 'var(--danger)'
             });
         }
+    });
+
+    const bahamaAccessoriesLocal = inventoryData.bahamaAccessories || [];
+    const bahamaAccessoriesCloud = cloudInventoryData.bahamaAccessories || [];
+    const bahamaAccessoryCloudMap = bahamaAccessoriesCloud.reduce<Record<string, BahamaAccessoryItem>>((acc, item) => {
+        acc[item.id] = item;
+        return acc;
+    }, {});
+    const bahamaAccessoryLocalMap = bahamaAccessoriesLocal.reduce<Record<string, BahamaAccessoryItem>>((acc, item) => {
+        acc[item.id] = item;
+        return acc;
+    }, {});
+
+    bahamaAccessoriesLocal.forEach((item) => {
+        const savedItem = bahamaAccessoryCloudMap[item.id];
+        const categoryLabel = getBahamaAccessoryCategoryLabel(item.category);
+        const specs = formatBahamaAccessorySpecs(item).join(' · ');
+        const detailsSuffix = [categoryLabel, specs, item.note].filter(Boolean).join(' · ');
+
+        if (!savedItem) {
+            changes.push({
+                key: `bahama-acc-add-${item.id}`,
+                title: 'BaHaMa tillbehör: Lades till',
+                desc: `${item.name} (${item.quantity} st)`,
+                icon: '+',
+                color: 'var(--success)',
+                log: {
+                    action: 'Lades Till',
+                    system: 'BaHaMa Tillbehör',
+                    category: 'bahama',
+                    targetType: 'bahama_accessory',
+                    targetId: item.id,
+                    element: item.name,
+                    details: `${item.name}${detailsSuffix ? ` (${detailsSuffix})` : ''}`,
+                    delta: item.quantity
+                }
+            });
+            return;
+        }
+
+        const delta = item.quantity - savedItem.quantity;
+        if (delta !== 0) {
+            const sign = delta > 0 ? '+' : '';
+            changes.push({
+                key: `bahama-acc-qty-${item.id}`,
+                title: `BaHaMa: ${item.name}`,
+                desc: categoryLabel,
+                icon: `${sign}${delta}`,
+                color: delta > 0 ? 'var(--success)' : 'var(--danger)',
+                log: {
+                    action: 'Justering',
+                    system: 'BaHaMa Tillbehör',
+                    category: 'bahama',
+                    targetType: 'bahama_accessory',
+                    targetId: item.id,
+                    element: item.name,
+                    details: `${item.name} (${sign}${delta})`,
+                    delta
+                }
+            });
+        }
+
+        const metaChanged = item.name !== savedItem.name
+            || item.category !== savedItem.category
+            || item.model !== savedItem.model
+            || item.size !== savedItem.size
+            || item.textile !== savedItem.textile
+            || item.frameColor !== savedItem.frameColor
+            || item.withValance !== savedItem.withValance
+            || item.condition !== savedItem.condition
+            || item.note !== savedItem.note;
+        if (metaChanged) {
+            changes.push({
+                key: `bahama-acc-meta-${item.id}`,
+                title: 'BaHaMa tillbehör: Ändrades',
+                desc: `${item.name} (${categoryLabel})`,
+                icon: 'upd',
+                color: 'var(--primary)',
+                log: {
+                    action: 'Ändrades',
+                    system: 'BaHaMa Tillbehör',
+                    category: 'bahama',
+                    targetType: 'bahama_accessory',
+                    targetId: item.id,
+                    element: item.name,
+                    details: `${item.name}${detailsSuffix ? ` (${detailsSuffix})` : ''}`,
+                    delta: null
+                }
+            });
+        }
+
+        if (item.counted !== savedItem.counted) {
+            changes.push({
+                key: `bahama-acc-counted-${item.id}`,
+                title: 'BaHaMa tillbehör inventering',
+                desc: item.name,
+                icon: item.counted ? '✓' : '↺',
+                color: 'var(--primary)'
+            });
+        }
+    });
+
+    bahamaAccessoriesCloud.forEach((savedItem) => {
+        if (bahamaAccessoryLocalMap[savedItem.id]) return;
+        const categoryLabel = getBahamaAccessoryCategoryLabel(savedItem.category);
+        changes.push({
+            key: `bahama-acc-del-${savedItem.id}`,
+            title: 'BaHaMa tillbehör: Togs bort',
+            desc: `${savedItem.name} (${categoryLabel})`,
+            icon: '-',
+            color: 'var(--danger)',
+            log: {
+                action: 'Togs Bort',
+                system: 'BaHaMa Tillbehör',
+                category: 'bahama',
+                targetType: 'bahama_accessory',
+                targetId: savedItem.id,
+                element: savedItem.name,
+                details: `${savedItem.name} (${categoryLabel})`,
+                delta: savedItem.quantity > 0 ? -savedItem.quantity : null
+            }
+        });
     });
 
     const clickitupLocal: ClickitupStockMap = inventoryData.clickitup || {};

@@ -29,6 +29,7 @@ import { DEFAULT_EXPORT_LANGUAGE, normalizeExportLanguage } from '../services/ex
 import { isContractingQuantity } from '../services/contractingWork';
 import { stripPrivateQuoteStateData } from '../utils/quoteStateSanitization';
 import { getGridItemsQtyTotal } from '../utils/gridAutoScale';
+import { normalizeBahamaAccessoryItems } from '../services/bahamaAccessoryInventory';
 import { normalizeClickitupAccessories, normalizeClickitupCounted, normalizeStockQuantity } from '../services/clickitupInventory';
 import { normalizeOtherInventoryItems } from '../services/otherInventory';
 
@@ -294,6 +295,7 @@ function normalizeInventoryData(value: RawPersistedInventoryData | unknown): Quo
     return {
         bahama: cloneArray(record.bahama),
         bahamaV2: normalizeBahamaV2Items(record.bahamaV2),
+        bahamaAccessories: normalizeBahamaAccessoryItems(record.bahamaAccessories),
         clickitup: normalizeClickitupStockMap(record.clickitup),
         clickitupAccessories: normalizeClickitupAccessories(record.clickitupAccessories),
         clickitupCounted: normalizeClickitupCounted(record.clickitupCounted),
@@ -455,8 +457,8 @@ function createBaseInitialState(): QuoteState {
             validity: '30 dagar',
             extraNotes: ''
         },
-        inventoryData: { bahama: [], bahamaV2: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' },
-        cloudInventoryData: { bahama: [], bahamaV2: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' },
+        inventoryData: { bahama: [], bahamaV2: [], bahamaAccessories: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' },
+        cloudInventoryData: { bahama: [], bahamaV2: [], bahamaAccessories: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' },
         sketchDraft: null,
         advancedSketchDraft: null,
         sketchMeta: { addedBahamaLine: false, addedFiestaLine: false },
