@@ -295,6 +295,8 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
         expect(container.textContent).toContain('Tillbehör · Stickfötter');
         expect(container.textContent).toContain('Sektion');
         expect(container.textContent).toContain('Dörr H');
+        expect(container.textContent).toContain('Sektioner & dörrar: 0 av 29');
+        expect(container.textContent).toContain('Tillbehör: 0 av 19');
         expect(container.textContent).toContain('0 av 48 rader räknade');
         const openingAction = dispatch.mock.calls.map(([action]) => action).find((action) => action.type === 'SET_INVENTORY_DATA');
         expect(Object.values(openingAction.payload.clickitupAccessories).reduce((sum, value) => sum + value, 0)).toBe(843);

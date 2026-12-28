@@ -4,6 +4,7 @@ import {
     CLICKITUP_SIZES,
     formatClickitupCountKeyLabel,
     getClickitupCountProgress,
+    getClickitupCountProgressBreakdown,
     getClickitupFieldCountKey,
     getClickitupFieldLabel,
     getOpeningAccessoryBalances,
@@ -56,18 +57,18 @@ describe('ClickitUp inventory', () => {
         expect(getInventoryChanges(allZero, oldCloud).map((change) => change.key)).toContain('cu-accessories-initialized');
     });
 
-    it('formats door and hane labels with 20 mm shorter measurements on 1000 and 1100 only', () => {
+    it('formats door labels with 20 mm shorter measurements on 1000 and 1100 only, leaving hane and sektion without suffix', () => {
         expect(getClickitupFieldLabel('1000', 'sektion')).toBe('Sektion');
         expect(getClickitupFieldLabel('1000', 'dorr_h')).toBe('Dörr H (980 mm)');
         expect(getClickitupFieldLabel('1000', 'dorr_v')).toBe('Dörr V (980 mm)');
-        expect(getClickitupFieldLabel('1000', 'hane_h')).toBe('Hane H (980 mm)');
-        expect(getClickitupFieldLabel('1000', 'hane_v')).toBe('Hane V (980 mm)');
+        expect(getClickitupFieldLabel('1000', 'hane_h')).toBe('Hane H');
+        expect(getClickitupFieldLabel('1000', 'hane_v')).toBe('Hane V');
 
         expect(getClickitupFieldLabel('1100', 'sektion')).toBe('Sektion');
         expect(getClickitupFieldLabel('1100', 'dorr_h')).toBe('Dörr H (1080 mm)');
         expect(getClickitupFieldLabel('1100', 'dorr_v')).toBe('Dörr V (1080 mm)');
-        expect(getClickitupFieldLabel('1100', 'hane_h')).toBe('Hane H (1080 mm)');
-        expect(getClickitupFieldLabel('1100', 'hane_v')).toBe('Hane V (1080 mm)');
+        expect(getClickitupFieldLabel('1100', 'hane_h')).toBe('Hane H');
+        expect(getClickitupFieldLabel('1100', 'hane_v')).toBe('Hane V');
 
         expect(getClickitupFieldLabel('700', 'dorr_h')).toBe('Dörr H');
         expect(getClickitupFieldLabel('1200', 'dorr_h')).toBe('Dörr H');
@@ -132,6 +133,11 @@ describe('ClickitUp inventory', () => {
             'stolpe'
         );
         expect(getClickitupCountProgress(checkedWithDoorAndAccessory.clickitupCounted, checkedWithDoorAndAccessory.clickitup)).toEqual({ done: 3, total: 48 });
+        expect(getClickitupCountProgressBreakdown(checkedWithDoorAndAccessory.clickitupCounted, checkedWithDoorAndAccessory.clickitup)).toEqual({
+            sections: { done: 2, total: 29 },
+            accessories: { done: 1, total: 19 },
+            total: { done: 3, total: 48 }
+        });
         expect(getInventoryChanges(checkedWithDoorAndAccessory, baseline)).toHaveLength(3);
         expect(getInventoryChanges(checkedWithDoorAndAccessory, baseline).every((change) => !change.log)).toBe(true);
 

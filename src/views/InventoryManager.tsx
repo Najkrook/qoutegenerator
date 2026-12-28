@@ -32,7 +32,7 @@ import { getErrorMessage } from '../utils/runtime';
 import { useInventoryWorkflow } from '../services/useInventoryWorkflow';
 import {
     formatClickitupCountKeyLabel,
-    getClickitupCountProgress,
+    getClickitupCountProgressBreakdown,
     seedMissingClickitupAccessories,
     setClickitupAccessoryQuantity,
     setClickitupSizeQuantity,
@@ -209,7 +209,8 @@ export function InventoryManager(_props: InventoryManagerProps) {
     const inventoryRoute = readInventoryRouteState(searchParams);
     const clickitupRoute = readClickitupInventoryRoute(searchParams);
     const activeLine = clickitupRoute.line;
-    const countProgress = getClickitupCountProgress(inventoryData.clickitupCounted, inventoryData.clickitup);
+    const countBreakdown = getClickitupCountProgressBreakdown(inventoryData.clickitupCounted, inventoryData.clickitup);
+    const countProgress = countBreakdown.total;
     const storagePresentation = useMemo(
         () => getStoragePresentation(sortedBahamaItems),
         [sortedBahamaItems]
@@ -806,8 +807,16 @@ export function InventoryManager(_props: InventoryManagerProps) {
                         />
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#10161b] p-3 sm:p-4">
                             <div>
-                                <p className="m-0 text-sm font-semibold text-slate-100">{countProgress.done} av {countProgress.total} rader räknade</p>
-                                <p className="m-0 mt-1 text-xs text-slate-400">Saldot sparas först när du väljer Spara ändringar.</p>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-slate-100">
+                                    <span className={countBreakdown.sections.done === countBreakdown.sections.total ? 'text-emerald-300' : 'text-slate-100'}>
+                                        Sektioner &amp; dörrar: {countBreakdown.sections.done} av {countBreakdown.sections.total}
+                                    </span>
+                                    <span aria-hidden="true" className="text-slate-600">·</span>
+                                    <span className={countBreakdown.accessories.done === countBreakdown.accessories.total ? 'text-emerald-300' : 'text-slate-300'}>
+                                        Tillbehör: {countBreakdown.accessories.done} av {countBreakdown.accessories.total}
+                                    </span>
+                                </div>
+                                <p className="m-0 mt-1 text-xs text-slate-400">Totalt {countProgress.done} av {countProgress.total} rader räknade. Saldot sparas först när du väljer Spara ändringar.</p>
                             </div>
                             <button
                                 type="button"

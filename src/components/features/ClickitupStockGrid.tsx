@@ -3,7 +3,7 @@ import type { ClickitupFieldKey, ClickitupStockGridProps } from '../../types/con
 import {
     CLICKITUP_FIELDS,
     CLICKITUP_SIZES,
-    getClickitupDoorHaneMeasurementMm,
+    getClickitupDoorMeasurementMm,
     getClickitupFieldCountKey,
     getClickitupFieldLabel,
     hasSpecialDoorHaneData,
@@ -264,15 +264,15 @@ export function ClickitupStockGrid({
                             const visibleFieldKeys = visibleFields.map((field) => field.key);
                             const countedCount = visibleFields.filter((field) => countedMap[getClickitupFieldCountKey(size, field.key)] === true).length;
                             const allCounted = countedCount === visibleFields.length;
-                            const doorHaneMeasurementMm = getClickitupDoorHaneMeasurementMm(size);
+                            const doorMeasurementMm = getClickitupDoorMeasurementMm(size);
                             const canCollapseSpecial = !isStandardDoorSize && expandedSpecialSizes[size] === true && !hasSpecialData;
 
                             return (
                                 <tr key={size} className="border-b border-white/[0.08] transition-colors hover:bg-white/[0.035]">
                                     <th scope="row" className={`border-l-2 px-3 py-2 text-sm font-semibold tabular-nums text-slate-100 ${allCounted ? 'border-emerald-400' : countedCount > 0 ? 'border-amber-300/70' : 'border-transparent'}`}>
                                         <div>{size}</div>
-                                        {doorHaneMeasurementMm ? (
-                                            <span className="block text-[11px] font-normal text-slate-400">Dörr/hane {doorHaneMeasurementMm} mm</span>
+                                        {doorMeasurementMm ? (
+                                            <span className="block text-[11px] font-normal text-slate-400">Dörr {doorMeasurementMm} mm</span>
                                         ) : null}
                                         {canCollapseSpecial ? (
                                             <button

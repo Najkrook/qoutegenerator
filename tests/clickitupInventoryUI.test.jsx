@@ -58,22 +58,22 @@ describe('ClickitUp counting controls', () => {
         expect(screen.getByRole('button', { name: 'Standard Singel: ej räknad' }).getAttribute('aria-pressed')).toBe('false');
     });
 
-    it('shows parenthetical door/hane dimensions on 1000 and 1100 and keeps 700 and 980 special unchanged', () => {
+    it('shows parenthetical door dimensions on 1000 and 1100 only and keeps hane, 700 and 980 special unchanged', () => {
         render(<SectionsHarness />);
 
         const card1000 = within(screen.getByRole('region', { name: 'Storlek 1000' }));
         expect(card1000.getByText('Sektion')).toBeTruthy();
         expect(card1000.getByText('Dörr H (980 mm)')).toBeTruthy();
         expect(card1000.getByText('Dörr V (980 mm)')).toBeTruthy();
-        expect(card1000.getByText('Hane H (980 mm)')).toBeTruthy();
-        expect(card1000.getByText('Hane V (980 mm)')).toBeTruthy();
+        expect(card1000.getByText('Hane H')).toBeTruthy();
+        expect(card1000.getByText('Hane V')).toBeTruthy();
 
         const card1100 = within(screen.getByRole('region', { name: 'Storlek 1100' }));
         expect(card1100.getByText('Sektion')).toBeTruthy();
         expect(card1100.getByText('Dörr H (1080 mm)')).toBeTruthy();
         expect(card1100.getByText('Dörr V (1080 mm)')).toBeTruthy();
-        expect(card1100.getByText('Hane H (1080 mm)')).toBeTruthy();
-        expect(card1100.getByText('Hane V (1080 mm)')).toBeTruthy();
+        expect(card1100.getByText('Hane H')).toBeTruthy();
+        expect(card1100.getByText('Hane V')).toBeTruthy();
 
         const card700 = within(screen.getByRole('region', { name: 'Storlek 700' }));
         expect(card700.getByText('Dörr H')).toBeTruthy();

@@ -16,7 +16,7 @@ const STANDARD_DOOR_HANE_SIZES = new Set<string>(['700', '1000', '1100', '980 sp
 const ALL_FIELD_KEYS: readonly ClickitupFieldKey[] = CLICKITUP_FIELDS.map((field) => field.key);
 const SECTION_ONLY_FIELDS: readonly ClickitupFieldKey[] = ['sektion'];
 
-const DOOR_HANE_MEASUREMENT_MM: Readonly<Record<string, number>> = {
+const DOOR_MEASUREMENT_MM: Readonly<Record<string, number>> = {
     '1000': 980,
     '1100': 1080
 };
@@ -53,10 +53,6 @@ const validAccessoryCountKeys = new Set<string>(CLICKITUP_ACCESSORIES.map((item)
 const validFieldCountKeys = new Set<string>(
     CLICKITUP_SIZES.flatMap((size) => ALL_FIELD_KEYS.map((field) => `field:${size}:${field}`))
 );
-const standardCountKeys = new Set<string>([
-    ...CLICKITUP_SIZES.flatMap((size) => getStandardClickitupFieldsForSize(size).map((field) => `field:${size}:${field}`)),
-    ...CLICKITUP_ACCESSORIES.map((item) => `accessory:${item.id}`)
-]);
 
 export function hasStandardDoorHaneFields(size: string): boolean {
     return STANDARD_DOOR_HANE_SIZES.has(size);
@@ -66,15 +62,15 @@ export function getStandardClickitupFieldsForSize(size: string): readonly Clicki
     return hasStandardDoorHaneFields(size) ? ALL_FIELD_KEYS : SECTION_ONLY_FIELDS;
 }
 
-export function getClickitupDoorHaneMeasurementMm(size: string): number | null {
-    return DOOR_HANE_MEASUREMENT_MM[size] ?? null;
+export function getClickitupDoorMeasurementMm(size: string): number | null {
+    return DOOR_MEASUREMENT_MM[size] ?? null;
 }
 
 export function getClickitupFieldLabel(size: string, fieldKey: ClickitupFieldKey): string {
     const field = CLICKITUP_FIELDS.find((candidate) => candidate.key === fieldKey);
     const baseLabel = field?.label ?? fieldKey;
-    if (fieldKey === 'sektion') return baseLabel;
-    const measurementMm = getClickitupDoorHaneMeasurementMm(size);
+    if (fieldKey !== 'dorr_h' && fieldKey !== 'dorr_v') return baseLabel;
+    const measurementMm = getClickitupDoorMeasurementMm(size);
     return measurementMm ? `${baseLabel} (${measurementMm} mm)` : baseLabel;
 }
 
@@ -138,22 +134,47 @@ export function getClickitupCountKey(type: 'size' | 'accessory', id: string): st
     return `${type}:${id}`;
 }
 
-export function getClickitupCountProgress(counted: Record<string, true>, stock?: ClickitupStockMap): { done: number; total: number } {
-    const trackedKeys = new Set<string>(standardCountKeys);
+export interface ClickitupCountProgressBreakdown {
+    sections: { done: number; total: number };
+    accessories: { done: number; total: number };
+    total: { done: number; total: number };
+}
+
+export function getClickitupCountProgressBreakdown(
+    counted: Record<string, true>,
+    stock?: ClickitupStockMap
+): ClickitupCountProgressBreakdown {
+    const sectionKeys = new Set<string>(
+        CLICKITUP_SIZES.flatMap((size) => getStandardClickitupFieldsForSize(size).map((field) => getClickitupFieldCountKey(size, field)))
+    );
     for (const size of CLICKITUP_SIZES) {
         if (hasStandardDoorHaneFields(size)) continue;
         for (const field of CLICKITUP_DOOR_HANE_FIELDS) {
             const key = getClickitupFieldCountKey(size, field);
             if ((stock?.[size]?.[field] || 0) > 0 || counted[key] === true) {
-                trackedKeys.add(key);
+                sectionKeys.add(key);
             }
         }
     }
-    let done = 0;
-    for (const key of trackedKeys) {
-        if (counted[key] === true) done += 1;
+    let sectionsDone = 0;
+    for (const key of sectionKeys) {
+        if (counted[key] === true) sectionsDone += 1;
     }
-    return { done, total: trackedKeys.size };
+    let accessoriesDone = 0;
+    for (const key of validAccessoryCountKeys) {
+        if (counted[key] === true) accessoriesDone += 1;
+    }
+    const sections = { done: sectionsDone, total: sectionKeys.size };
+    const accessories = { done: accessoriesDone, total: validAccessoryCountKeys.size };
+    return {
+        sections,
+        accessories,
+        total: { done: sections.done + accessories.done, total: sections.total + accessories.total }
+    };
+}
+
+export function getClickitupCountProgress(counted: Record<string, true>, stock?: ClickitupStockMap): { done: number; total: number } {
+    return getClickitupCountProgressBreakdown(counted, stock).total;
 }
 
 export function setClickitupSizeQuantity(inventory: InventoryData, size: string, field: ClickitupFieldKey, value: number): InventoryData {
