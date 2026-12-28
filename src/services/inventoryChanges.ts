@@ -1,4 +1,4 @@
-import type { BahamaInventoryV2Item, ClickitupFieldKey, ClickitupStockMap, InventoryData } from '../types/contracts';
+import type { BahamaInventoryV2Item, ClickitupFieldKey, ClickitupStockMap, InventoryData, OtherInventoryItem } from '../types/contracts';
 import {
     CLICKITUP_ACCESSORIES,
     CLICKITUP_FIELDS as CLICKITUP_FIELD_DEFINITIONS,
@@ -8,6 +8,7 @@ import {
     getClickitupCountKey,
     getClickitupFieldCountKey
 } from './clickitupInventory';
+import { getOtherInventoryCategoryLabel } from './otherInventory';
 
 export interface InventoryChange {
     key: string;
@@ -186,6 +187,119 @@ export function getInventoryChanges(inventoryData: InventoryData, cloudInventory
             desc: label,
             icon: localCounted ? '✓' : '↺',
             color: 'var(--primary)'
+        });
+    });
+
+    const otherLocal = inventoryData.otherItems || [];
+    const otherCloud = cloudInventoryData.otherItems || [];
+    const otherCloudMap = otherCloud.reduce<Record<string, OtherInventoryItem>>((acc, item) => {
+        acc[item.id] = item;
+        return acc;
+    }, {});
+    const otherLocalMap = otherLocal.reduce<Record<string, OtherInventoryItem>>((acc, item) => {
+        acc[item.id] = item;
+        return acc;
+    }, {});
+
+    otherLocal.forEach((item) => {
+        const savedItem = otherCloudMap[item.id];
+        const categoryLabel = getOtherInventoryCategoryLabel(item.category);
+        if (!savedItem) {
+            changes.push({
+                key: `other-add-${item.id}`,
+                title: 'Värmare & övrigt: Lades till',
+                desc: `${item.name} (${categoryLabel}, ${item.quantity} st)`,
+                icon: '+',
+                color: 'var(--success)',
+                log: {
+                    action: 'Lades Till',
+                    system: 'Värmare & övrigt',
+                    category: 'other',
+                    targetType: 'other_item',
+                    targetId: item.id,
+                    element: item.name,
+                    details: `${item.name} (${categoryLabel}${item.note ? ` · ${item.note}` : ''})`,
+                    delta: item.quantity
+                }
+            });
+            return;
+        }
+
+        const delta = item.quantity - savedItem.quantity;
+        if (delta !== 0) {
+            const sign = delta > 0 ? '+' : '';
+            changes.push({
+                key: `other-qty-${item.id}`,
+                title: item.name,
+                desc: categoryLabel,
+                icon: `${sign}${delta}`,
+                color: delta > 0 ? 'var(--success)' : 'var(--danger)',
+                log: {
+                    action: 'Justering',
+                    system: 'Värmare & övrigt',
+                    category: 'other',
+                    targetType: 'other_item',
+                    targetId: item.id,
+                    element: item.name,
+                    details: `${item.name} (${sign}${delta})`,
+                    delta
+                }
+            });
+        }
+
+        const metaChanged = item.name !== savedItem.name
+            || item.category !== savedItem.category
+            || item.note !== savedItem.note;
+        if (metaChanged) {
+            changes.push({
+                key: `other-meta-${item.id}`,
+                title: 'Värmare & övrigt: Ändrades',
+                desc: `${item.name} (${categoryLabel})`,
+                icon: 'upd',
+                color: 'var(--primary)',
+                log: {
+                    action: 'Ändrades',
+                    system: 'Värmare & övrigt',
+                    category: 'other',
+                    targetType: 'other_item',
+                    targetId: item.id,
+                    element: item.name,
+                    details: `${item.name} (${categoryLabel}${item.note ? ` · ${item.note}` : ''})`,
+                    delta: null
+                }
+            });
+        }
+
+        if (item.counted !== savedItem.counted) {
+            changes.push({
+                key: `other-counted-${item.id}`,
+                title: 'Värmare & övrigt inventering',
+                desc: item.name,
+                icon: item.counted ? '✓' : '↺',
+                color: 'var(--primary)'
+            });
+        }
+    });
+
+    otherCloud.forEach((savedItem) => {
+        if (otherLocalMap[savedItem.id]) return;
+        const categoryLabel = getOtherInventoryCategoryLabel(savedItem.category);
+        changes.push({
+            key: `other-del-${savedItem.id}`,
+            title: 'Värmare & övrigt: Togs bort',
+            desc: `${savedItem.name} (${categoryLabel})`,
+            icon: '-',
+            color: 'var(--danger)',
+            log: {
+                action: 'Togs Bort',
+                system: 'Värmare & övrigt',
+                category: 'other',
+                targetType: 'other_item',
+                targetId: savedItem.id,
+                element: savedItem.name,
+                details: `${savedItem.name} (${categoryLabel})`,
+                delta: savedItem.quantity > 0 ? -savedItem.quantity : null
+            }
         });
     });
 

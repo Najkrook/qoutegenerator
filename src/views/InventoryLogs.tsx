@@ -69,7 +69,9 @@ function normalizeLog(docSnap: QueryDocumentSnapshot<DocumentData>): InventoryLo
     const createdAtMs = toEpochMs(raw.createdAt);
     const resolvedMs = createdAtMs || timestampMs || 0;
     const system = String(raw.system || '').toLowerCase();
-    const category = String(raw.category || (system.includes('clickitup') ? 'clickitup' : 'bahama')).toLowerCase();
+    const category = String(
+        raw.category || (system.includes('clickitup') ? 'clickitup' : system.includes('värmare') ? 'other' : 'bahama')
+    ).toLowerCase();
     const targetId = raw.targetId || raw.element || '-';
 
     return {
@@ -230,6 +232,7 @@ export function InventoryLogs({ onBack }: InventoryLogsProps) {
     const categoryLabel = (category: string) => {
         if (category === 'bahama') return 'BaHaMa';
         if (category === 'clickitup') return 'ClickitUp';
+        if (category === 'other') return 'Värmare & övrigt';
         return '-';
     };
 
@@ -284,6 +287,7 @@ export function InventoryLogs({ onBack }: InventoryLogsProps) {
                             <option value="">Alla</option>
                             <option value="bahama">BaHaMa</option>
                             <option value="clickitup">ClickitUp</option>
+                            <option value="other">Värmare &amp; övrigt</option>
                         </select>
                     </label>
                     <label className="flex flex-col gap-1 text-sm text-text-secondary">

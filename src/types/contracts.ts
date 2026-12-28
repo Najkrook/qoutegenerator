@@ -231,12 +231,24 @@ export interface RawClickitupStockEntry extends UnknownRecord {
 
 export type ClickitupStockMap = Record<string, ClickitupStockEntry>;
 
+export type OtherInventoryCategory = 'varmare' | 'foderror-markplattor' | 'ovrigt';
+
+export interface OtherInventoryItem {
+    id: string;
+    name: string;
+    category: OtherInventoryCategory;
+    quantity: number;
+    note: string;
+    counted: boolean;
+}
+
 export interface InventoryData {
     bahama: BahamaInventoryItem[];
     bahamaV2: BahamaInventoryV2Item[];
     clickitup: ClickitupStockMap;
     clickitupAccessories: Record<string, number>;
     clickitupCounted: Record<string, true>;
+    otherItems?: OtherInventoryItem[];
     notes?: string;
 }
 
@@ -246,6 +258,7 @@ export interface RawPersistedInventoryData extends UnknownRecord {
     clickitup?: unknown;
     clickitupAccessories?: unknown;
     clickitupCounted?: unknown;
+    otherItems?: unknown;
     notes?: unknown;
 }
 

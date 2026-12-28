@@ -7,6 +7,7 @@ import { InventoryTable } from '../components/features/InventoryTable';
 import { ClickitupStockGrid } from '../components/features/ClickitupStockGrid';
 import { ClickitupAccessoryStock } from '../components/features/ClickitupAccessoryStock';
 import { ClickitupInventoryValueDashboard } from '../components/features/ClickitupInventoryValueDashboard';
+import { OtherInventoryStock } from '../components/features/OtherInventoryStock';
 import { InventoryItemModal } from '../components/features/InventoryItemModal';
 import { PendingChangesPanel } from '../components/features/PendingChangesPanel';
 import {
@@ -48,6 +49,16 @@ import {
     writeClickitupInventoryDraft
 } from '../services/clickitupInventoryDraft';
 import {
+    addOtherInventoryItem,
+    getOtherInventoryCountProgress,
+    removeOtherInventoryItem,
+    resetOtherInventoryCounted,
+    setOtherInventoryItemQuantity,
+    toggleOtherInventoryItemCounted,
+    updateOtherInventoryItem,
+    type OtherInventoryItemInput
+} from '../services/otherInventory';
+import {
     formatBahamaStorageLocation,
     groupBahamaInventoryByStorageLocation,
     type BahamaRackNumber,
@@ -61,6 +72,7 @@ import {
 import {
     getInventoryRouteSearch,
     getClickitupInventoryRouteSearch,
+    getOtherInventoryRouteSearch,
     readClickitupInventoryRoute,
     readInventoryRouteState,
     type InventoryView
@@ -70,7 +82,9 @@ import type {
     BahamaInventoryV2Item,
     ClickitupFieldKey,
     InventoryData,
-    InventoryManagerProps
+    InventoryManagerProps,
+    OtherInventoryCategory,
+    OtherInventoryItem
 } from '../types/contracts';
 
 type InspectorMode = 'view' | 'create' | 'edit';
@@ -211,6 +225,9 @@ export function InventoryManager(_props: InventoryManagerProps) {
     const activeLine = clickitupRoute.line;
     const countBreakdown = getClickitupCountProgressBreakdown(inventoryData.clickitupCounted, inventoryData.clickitup);
     const countProgress = countBreakdown.total;
+    const otherItems = inventoryData.otherItems || [];
+    const cloudOtherItems = cloudInventoryData.otherItems || [];
+    const otherCountProgress = getOtherInventoryCountProgress(otherItems);
     const storagePresentation = useMemo(
         () => getStoragePresentation(sortedBahamaItems),
         [sortedBahamaItems]
@@ -252,6 +269,10 @@ export function InventoryManager(_props: InventoryManagerProps) {
 
     const navigateClickitup = (tab: 'sections' | 'accessories' = 'sections') => {
         setSearchParams(new URLSearchParams(getClickitupInventoryRouteSearch(tab)));
+    };
+
+    const navigateOther = () => {
+        setSearchParams(new URLSearchParams(getOtherInventoryRouteSearch()));
     };
 
     const loadInventory = useCallback(async () => {
@@ -518,6 +539,61 @@ export function InventoryManager(_props: InventoryManagerProps) {
         dispatch({ type: 'SET_INVENTORY_DATA', payload: { ...inventoryData, clickitupCounted: {} } });
     };
 
+    const handleAddOtherItem = (input: OtherInventoryItemInput) => {
+        const next = addOtherInventoryItem(inventoryData, input);
+        if (next !== inventoryData) {
+            dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+            notifySuccess('Artikel tillagd i Värmare & övrigt');
+        }
+    };
+
+    const handleUpdateOtherItem = (id: string, updates: { name: string; category: OtherInventoryCategory; note: string }) => {
+        const next = updateOtherInventoryItem(inventoryData, id, updates);
+        if (next !== inventoryData) {
+            dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+            notifySuccess('Artikel uppdaterad');
+        }
+    };
+
+    const handleSetOtherQuantity = (id: string, value: number) => {
+        const next = setOtherInventoryItemQuantity(inventoryData, id, value);
+        if (next !== inventoryData) dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+    };
+
+    const handleToggleOtherCounted = (id: string) => {
+        const next = toggleOtherInventoryItemCounted(inventoryData, id);
+        if (next !== inventoryData) dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+    };
+
+    const handleDeleteOtherItem = async (item: OtherInventoryItem) => {
+        const confirmed = await confirmAction({
+            title: 'Ta bort artikel',
+            message: `Ta bort "${item.name}" från Värmare & övrigt?`,
+            confirmText: 'Ta bort',
+            cancelText: 'Avbryt',
+            tone: 'danger'
+        });
+        if (!confirmed) return;
+        const next = removeOtherInventoryItem(inventoryData, item.id);
+        if (next !== inventoryData) {
+            dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
+            notifySuccess('Artikel borttagen');
+        }
+    };
+
+    const handleNewOtherCountRound = async () => {
+        if (otherCountProgress.done === 0) return;
+        const confirmed = await confirmAction({
+            title: 'Starta ny inventeringsrunda',
+            message: 'Rensa alla avprickningar för Värmare & övrigt? Lagersaldona behålls.',
+            confirmText: 'Rensa avprickningar',
+            cancelText: 'Avbryt',
+            tone: 'danger'
+        });
+        if (!confirmed) return;
+        dispatch({ type: 'SET_INVENTORY_DATA', payload: resetOtherInventoryCounted(inventoryData) });
+    };
+
     const handleCommit = async () => {
         if (!user) {
             notifyError('Du måste vara inloggad för att spara ändringar.');
@@ -617,12 +693,22 @@ export function InventoryManager(_props: InventoryManagerProps) {
                         <button
                             type="button"
                             onClick={() => navigateClickitup(clickitupRoute.tab)}
-                            className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left font-semibold transition-colors ${
+                            className={`mb-1 flex w-full items-center justify-between rounded-md px-3 py-2 text-left font-semibold transition-colors ${
                                 activeLine === 'clickitup' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-300 hover:bg-white/5'
                             }`}
                         >
                             ClickitUp
                             <span>{countProgress.done}/{countProgress.total}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={navigateOther}
+                            className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left font-semibold transition-colors ${
+                                activeLine === 'other' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-300 hover:bg-white/5'
+                            }`}
+                        >
+                            Värmare &amp; övrigt
+                            <span>{otherCountProgress.total > 0 ? `${otherCountProgress.done}/${otherCountProgress.total}` : 0}</span>
                         </button>
                     </div>
 
@@ -635,7 +721,11 @@ export function InventoryManager(_props: InventoryManagerProps) {
                         <div>
                             <p className="m-0 text-xs font-semibold uppercase text-slate-500">Inventory V2</p>
                             <h2 className="m-0 mt-1 text-2xl font-semibold text-slate-50">
-                                {activeLine === 'bahama' ? 'BaHaMa lagersaldo' : 'ClickitUp lagersaldo'}
+                                {activeLine === 'bahama'
+                                    ? 'BaHaMa lagersaldo'
+                                    : activeLine === 'clickitup'
+                                        ? 'ClickitUp lagersaldo'
+                                        : 'Värmare & övrigt'}
                             </h2>
                         </div>
 
@@ -663,6 +753,13 @@ export function InventoryManager(_props: InventoryManagerProps) {
                                     className={`rounded-md px-3 py-2 text-sm font-semibold transition-colors ${activeLine === 'clickitup' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-400 hover:text-slate-100'}`}
                                 >
                                     ClickitUp
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={navigateOther}
+                                    className={`rounded-md px-3 py-2 text-sm font-semibold transition-colors ${activeLine === 'other' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-400 hover:text-slate-100'}`}
+                                >
+                                    Värmare &amp; övrigt
                                 </button>
                             </div>
                             <button
@@ -799,7 +896,7 @@ export function InventoryManager(_props: InventoryManagerProps) {
                             </div>
                         )}
                     </div>
-                ) : (
+                ) : activeLine === 'clickitup' ? (
                     <div className="min-h-0 flex-1 space-y-4 p-3 pb-24 sm:p-4 md:p-6 md:pb-6">
                         <ClickitupInventoryValueDashboard
                             inventoryData={inventoryData}
@@ -865,6 +962,70 @@ export function InventoryManager(_props: InventoryManagerProps) {
                                     onToggleCounted={(id) => handleToggleCounted('accessory', id)}
                                 />
                             )}
+                        </section>
+                        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+                            <section className="rounded-lg border border-white/10 bg-[#10161b] p-5">
+                                <label className="flex flex-col gap-2">
+                                    <span className="text-[11px] font-semibold uppercase text-slate-500">Noteringar</span>
+                                    <textarea
+                                        value={inventoryData.notes || ''}
+                                        onChange={(event) => {
+                                            dispatch({
+                                                type: 'SET_INVENTORY_DATA',
+                                                payload: { ...inventoryData, notes: event.target.value }
+                                            });
+                                        }}
+                                        className="min-h-32 rounded-md border border-white/10 bg-[#12191f] px-3 py-2 text-sm text-slate-100 outline-none focus:border-[#e8e1d4]"
+                                    />
+                                </label>
+                            </section>
+                            <PendingChangesPanel
+                                changes={changes}
+                                onCommit={handleCommit}
+                                isSaving={isSaving}
+                            />
+                        </div>
+                        <div className="sticky bottom-0 z-10 -mx-3 border-t border-white/15 bg-[#0f1418]/95 p-3 backdrop-blur sm:-mx-4 md:hidden">
+                            <button
+                                type="button"
+                                onClick={() => { void handleCommit(); }}
+                                disabled={!changesPending || isSaving}
+                                className="min-h-12 w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-bold text-[#08150f] disabled:cursor-not-allowed disabled:opacity-45"
+                            >
+                                {isSaving ? 'Sparar...' : `Spara ändringar${changesPending ? ` (${changes.length})` : ''}`}
+                            </button>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="min-h-0 flex-1 space-y-4 p-3 pb-24 sm:p-4 md:p-6 md:pb-6">
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#10161b] p-3 sm:p-4">
+                            <div>
+                                <p className="m-0 text-sm font-semibold text-slate-100">
+                                    {otherCountProgress.total > 0
+                                        ? `${otherCountProgress.done} av ${otherCountProgress.total} artiklar räknade`
+                                        : 'Inga artiklar att räkna ännu'}
+                                </p>
+                                <p className="m-0 mt-1 text-xs text-slate-400">Saldot sparas först när du väljer Spara ändringar.</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => { void handleNewOtherCountRound(); }}
+                                disabled={otherCountProgress.done === 0}
+                                className="min-h-11 rounded-lg border border-white/15 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                Ny inventeringsrunda
+                            </button>
+                        </div>
+                        <section className="rounded-xl border border-white/10 bg-[#10161b] p-3 sm:p-4">
+                            <OtherInventoryStock
+                                items={otherItems}
+                                cloudItems={cloudOtherItems}
+                                onAddItem={handleAddOtherItem}
+                                onUpdateItem={handleUpdateOtherItem}
+                                onSetQuantity={handleSetOtherQuantity}
+                                onToggleCounted={handleToggleOtherCounted}
+                                onDeleteItem={(item) => { void handleDeleteOtherItem(item); }}
+                            />
                         </section>
                         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
                             <section className="rounded-lg border border-white/10 bg-[#10161b] p-5">

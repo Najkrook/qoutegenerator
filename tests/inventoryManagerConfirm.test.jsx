@@ -309,6 +309,14 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
         expect(container.querySelector('[data-testid="inventory-location"]').textContent).toBe('/inventory?line=clickitup&tab=accessories');
         expect(container.textContent).toContain('Stickfötter');
         expect(container.textContent).toContain('Stolpe och smådelar');
+
+        const otherButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent.includes('Värmare & övrigt'));
+        await act(async () => {
+            otherButton.click();
+            await Promise.resolve();
+        });
+        expect(container.querySelector('[data-testid="inventory-location"]').textContent).toBe('/inventory?line=other');
+        expect(container.textContent).toContain('Inga artiklar i Värmare & övrigt ännu');
     });
 
     it('offers local draft recovery after fetching cloud stock', async () => {

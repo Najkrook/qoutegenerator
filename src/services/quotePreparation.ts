@@ -34,6 +34,7 @@ import { calculateContractingWorkSummary } from './contractingWork';
 import { normalizeExportLanguage, translateQuoteTotalsRowModel } from './exportLocalization';
 import { normalizeQuoteCommercialSnapshot } from './quoteCommercialSnapshot';
 import { normalizeClickitupAccessories, normalizeClickitupCounted } from './clickitupInventory';
+import { normalizeOtherInventoryItems } from './otherInventory';
 
 const SEK_RECONCILIATION_TOLERANCE = 1;
 export const MAX_QUOTE_PRODUCT_ROWS = 200;
@@ -245,6 +246,7 @@ function cloneInventoryData(value: unknown): InventoryData {
         clickitup: cloneClickitupStockMap(source.clickitup),
         clickitupAccessories: normalizeClickitupAccessories(source.clickitupAccessories),
         clickitupCounted: normalizeClickitupCounted(source.clickitupCounted),
+        otherItems: normalizeOtherInventoryItems(source.otherItems),
         notes: stringValue(source.notes)
     };
 }

@@ -30,6 +30,7 @@ import { isContractingQuantity } from '../services/contractingWork';
 import { stripPrivateQuoteStateData } from '../utils/quoteStateSanitization';
 import { getGridItemsQtyTotal } from '../utils/gridAutoScale';
 import { normalizeClickitupAccessories, normalizeClickitupCounted, normalizeStockQuantity } from '../services/clickitupInventory';
+import { normalizeOtherInventoryItems } from '../services/otherInventory';
 
 export const QUOTE_STATE_STORAGE_KEY = 'offertverktyg_state';
 export const CURRENT_STATE_VERSION = 9;
@@ -296,6 +297,7 @@ function normalizeInventoryData(value: RawPersistedInventoryData | unknown): Quo
         clickitup: normalizeClickitupStockMap(record.clickitup),
         clickitupAccessories: normalizeClickitupAccessories(record.clickitupAccessories),
         clickitupCounted: normalizeClickitupCounted(record.clickitupCounted),
+        otherItems: normalizeOtherInventoryItems(record.otherItems),
         notes: typeof record.notes === 'string' ? record.notes : ''
     };
 }
@@ -453,8 +455,8 @@ function createBaseInitialState(): QuoteState {
             validity: '30 dagar',
             extraNotes: ''
         },
-        inventoryData: { bahama: [], bahamaV2: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, notes: '' },
-        cloudInventoryData: { bahama: [], bahamaV2: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, notes: '' },
+        inventoryData: { bahama: [], bahamaV2: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' },
+        cloudInventoryData: { bahama: [], bahamaV2: [], clickitup: {}, clickitupAccessories: {}, clickitupCounted: {}, otherItems: [], notes: '' },
         sketchDraft: null,
         advancedSketchDraft: null,
         sketchMeta: { addedBahamaLine: false, addedFiestaLine: false },

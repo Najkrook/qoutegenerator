@@ -7,18 +7,29 @@ export interface InventoryRouteState {
     rack: BahamaRackNumber;
 }
 
+export type InventoryLine = 'bahama' | 'clickitup' | 'other';
 export type ClickitupInventoryTab = 'sections' | 'accessories';
 
-export function readClickitupInventoryRoute(search: string | URLSearchParams): { line: 'bahama' | 'clickitup'; tab: ClickitupInventoryTab } {
+export function readClickitupInventoryRoute(search: string | URLSearchParams): { line: InventoryLine; tab: ClickitupInventoryTab } {
     const params = typeof search === 'string' ? new URLSearchParams(search) : search;
+    const rawLine = params.get('line');
+    const line: InventoryLine = rawLine === 'clickitup'
+        ? 'clickitup'
+        : rawLine === 'other'
+            ? 'other'
+            : 'bahama';
     return {
-        line: params.get('line') === 'clickitup' ? 'clickitup' : 'bahama',
+        line,
         tab: params.get('tab') === 'accessories' ? 'accessories' : 'sections'
     };
 }
 
 export function getClickitupInventoryRouteSearch(tab: ClickitupInventoryTab = 'sections'): string {
     return `?line=clickitup&tab=${tab}`;
+}
+
+export function getOtherInventoryRouteSearch(): string {
+    return '?line=other';
 }
 
 function parseRackNumber(value: string | null): BahamaRackNumber {

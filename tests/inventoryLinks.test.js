@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     getClickitupInventoryRouteSearch,
     getInventoryRouteSearch,
+    getOtherInventoryRouteSearch,
     readClickitupInventoryRoute,
     readInventoryRouteState
 } from '../src/navigation/inventoryLinks';
@@ -10,6 +11,7 @@ describe('inventory URL state', () => {
     it('routes ClickitUp sections and accessories without changing BaHaMa defaults', () => {
         expect(readClickitupInventoryRoute('')).toEqual({ line: 'bahama', tab: 'sections' });
         expect(readClickitupInventoryRoute(getClickitupInventoryRouteSearch('accessories'))).toEqual({ line: 'clickitup', tab: 'accessories' });
+        expect(readClickitupInventoryRoute(getOtherInventoryRouteSearch())).toEqual({ line: 'other', tab: 'sections' });
         expect(readClickitupInventoryRoute('?line=clickitup&tab=bad')).toEqual({ line: 'clickitup', tab: 'sections' });
     });
     it('uses the Lagerkarta as the stable default and keeps Lista compact', () => {

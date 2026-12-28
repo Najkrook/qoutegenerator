@@ -34,6 +34,7 @@ describe('inventoryData helpers', () => {
             },
             clickitupAccessories: {},
             clickitupCounted: {},
+            otherItems: [],
             notes: 'Intern anteckning'
         });
     });
@@ -70,6 +71,7 @@ describe('inventoryData helpers', () => {
             },
             clickitupAccessories: {},
             clickitupCounted: {},
+            otherItems: [],
             notes: 'Intern notering'
         });
 
@@ -106,6 +108,7 @@ describe('inventoryData helpers', () => {
             },
             clickitupAccessories: {},
             clickitupCounted: {},
+            otherItems: [],
             notes: 'Intern notering'
         });
     });

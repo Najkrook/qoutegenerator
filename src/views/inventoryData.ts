@@ -13,6 +13,7 @@ import type {
 } from '../types/contracts';
 import { createBahamaQrId } from '../services/bahamaQrService';
 import { normalizeClickitupAccessories, normalizeClickitupCounted, normalizeStockQuantity } from '../services/clickitupInventory';
+import { normalizeOtherInventoryItems } from '../services/otherInventory';
 
 export type InventorySheetCell = string | number | boolean | null | undefined;
 export type InventorySheetRow = InventorySheetCell[];
@@ -45,6 +46,7 @@ export function createDefaultInventoryData(): InventoryData {
         clickitup: {},
         clickitupAccessories: {},
         clickitupCounted: {},
+        otherItems: [],
         notes: ''
     };
 }
@@ -272,6 +274,7 @@ export function normalizeStoredInventoryData(value: unknown): InventoryData {
         bahama, bahamaV2, clickitup,
         clickitupAccessories: normalizeClickitupAccessories(value.clickitupAccessories),
         clickitupCounted: normalizeClickitupCounted(value.clickitupCounted),
+        otherItems: normalizeOtherInventoryItems(value.otherItems),
         notes
     };
 }
