@@ -41,7 +41,7 @@ export function StockQuantityControl({ label, value, onSet, showSix = false, com
         : 'flex h-11 min-w-11 items-center justify-center rounded-lg border border-white/15 bg-[#202a32] px-2 font-semibold text-slate-100 transition-colors hover:bg-[#30404a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4]';
     const sixButtonClass = compact
         ? 'flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-xs font-medium text-slate-400 transition-colors hover:bg-white/10 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4]'
-        : `${buttonClass} hidden sm:flex`;
+        : 'hidden h-11 min-w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#1a232a] px-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-white/25 hover:bg-[#2a3842] hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4] 2xl:flex';
 
     return (
         <div className={`flex items-center ${compact ? 'gap-1 whitespace-nowrap' : 'flex-wrap gap-1.5'}`}>

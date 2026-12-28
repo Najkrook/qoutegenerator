@@ -39,8 +39,7 @@ import {
     setClickitupAccessoryQuantity,
     setClickitupSizeQuantity,
     toggleClickitupCounted,
-    toggleClickitupFieldCounted,
-    toggleClickitupSizeCounted
+    toggleClickitupFieldCounted
 } from '../services/clickitupInventory';
 import {
     clearClickitupInventoryDraft,
@@ -546,11 +545,6 @@ export function InventoryManager(_props: InventoryManagerProps) {
         if (next !== inventoryData) dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
     };
 
-    const handleToggleSizeCounted = (size: string, fields: readonly ClickitupFieldKey[]) => {
-        const next = toggleClickitupSizeCounted(inventoryData, size, fields);
-        if (next !== inventoryData) dispatch({ type: 'SET_INVENTORY_DATA', payload: next });
-    };
-
     const handleNewCountRound = async () => {
         if (Object.keys(inventoryData.clickitupCounted).length === 0) return;
         const confirmed = await confirmAction({
@@ -762,24 +756,48 @@ export function InventoryManager(_props: InventoryManagerProps) {
                         <p className="mb-2 text-[11px] font-semibold uppercase text-slate-600">Produktlinjer</p>
                         <button
                             type="button"
-                            onClick={() => navigateInventory(inventoryRoute.view, inventoryRoute.rack)}
+                            onClick={() => navigateInventory(inventoryRoute.view === 'accessories' ? 'map' : inventoryRoute.view, inventoryRoute.rack)}
                             className={`mb-1 flex w-full items-center justify-between rounded-md px-3 py-2 text-left font-semibold transition-colors ${
-                                activeLine === 'bahama' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-300 hover:bg-white/5'
+                                activeLine === 'bahama' && inventoryRoute.view !== 'accessories' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-300 hover:bg-white/5'
                             }`}
                         >
                             BaHaMa
                             <span>{bahamaItems.length}</span>
                         </button>
+                        <div className="mb-2 ml-3 border-l border-white/10 pl-2">
+                            <button
+                                type="button"
+                                onClick={() => navigateInventory('accessories')}
+                                className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-semibold transition-colors ${
+                                    activeLine === 'bahama' && inventoryRoute.view === 'accessories' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                                }`}
+                            >
+                                BaHaMa tillbehör
+                                <span>{bahamaAccessoryProgress.total > 0 ? `${bahamaAccessoryProgress.done}/${bahamaAccessoryProgress.total}` : 0}</span>
+                            </button>
+                        </div>
                         <button
                             type="button"
-                            onClick={() => navigateClickitup(clickitupRoute.tab)}
+                            onClick={() => navigateClickitup('sections')}
                             className={`mb-1 flex w-full items-center justify-between rounded-md px-3 py-2 text-left font-semibold transition-colors ${
-                                activeLine === 'clickitup' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-300 hover:bg-white/5'
+                                activeLine === 'clickitup' && clickitupRoute.tab !== 'accessories' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-300 hover:bg-white/5'
                             }`}
                         >
                             ClickitUp
-                            <span>{countProgress.done}/{countProgress.total}</span>
+                            <span>{countBreakdown.sections.done}/{countBreakdown.sections.total}</span>
                         </button>
+                        <div className="mb-2 ml-3 border-l border-white/10 pl-2">
+                            <button
+                                type="button"
+                                onClick={() => navigateClickitup('accessories')}
+                                className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-semibold transition-colors ${
+                                    activeLine === 'clickitup' && clickitupRoute.tab === 'accessories' ? 'bg-[#e8e1d4] text-[#10161b]' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                                }`}
+                            >
+                                ClickitUp tillbehör
+                                <span>{countBreakdown.accessories.done}/{countBreakdown.accessories.total}</span>
+                            </button>
+                        </div>
                         <button
                             type="button"
                             onClick={navigateOther}
@@ -1052,12 +1070,20 @@ export function InventoryManager(_props: InventoryManagerProps) {
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#10161b] p-3 sm:p-4">
                             <div>
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-slate-100">
-                                    <span className={countBreakdown.sections.done === countBreakdown.sections.total ? 'text-emerald-300' : 'text-slate-100'}>
-                                        Sektioner &amp; dörrar: {countBreakdown.sections.done} av {countBreakdown.sections.total}
+                                    <span className={countBreakdown.sektioner.done === countBreakdown.sektioner.total ? 'text-emerald-300' : 'text-slate-100'}>
+                                        Sektioner: {countBreakdown.sektioner.done}/{countBreakdown.sektioner.total}
+                                    </span>
+                                    <span aria-hidden="true" className="text-slate-600">·</span>
+                                    <span className={countBreakdown.dorrar.done === countBreakdown.dorrar.total ? 'text-emerald-300' : 'text-slate-200'}>
+                                        Dörrar: {countBreakdown.dorrar.done}/{countBreakdown.dorrar.total}
+                                    </span>
+                                    <span aria-hidden="true" className="text-slate-600">·</span>
+                                    <span className={countBreakdown.hanar.done === countBreakdown.hanar.total ? 'text-emerald-300' : 'text-slate-200'}>
+                                        Hanar: {countBreakdown.hanar.done}/{countBreakdown.hanar.total}
                                     </span>
                                     <span aria-hidden="true" className="text-slate-600">·</span>
                                     <span className={countBreakdown.accessories.done === countBreakdown.accessories.total ? 'text-emerald-300' : 'text-slate-300'}>
-                                        Tillbehör: {countBreakdown.accessories.done} av {countBreakdown.accessories.total}
+                                        Tillbehör: {countBreakdown.accessories.done}/{countBreakdown.accessories.total}
                                     </span>
                                 </div>
                                 <p className="m-0 mt-1 text-xs text-slate-400">Totalt {countProgress.done} av {countProgress.total} rader räknade. Saldot sparas först när du väljer Spara ändringar.</p>
@@ -1099,7 +1125,6 @@ export function InventoryManager(_props: InventoryManagerProps) {
                                     cloudInventoryData={cloudInventoryData}
                                     onSetStock={handleSetStock}
                                     onToggleFieldCounted={handleToggleFieldCounted}
-                                    onToggleSizeCounted={handleToggleSizeCounted}
                                 />
                             ) : (
                                 <ClickitupAccessoryStock

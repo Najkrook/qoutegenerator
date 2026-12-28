@@ -283,15 +283,23 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
 
     it('switches between BaHaMa and ClickitUp without changing ClickitUp grid flow', async () => {
         const { container, dispatch } = await renderInventoryManager();
-        const bahamaAccessoriesTab = Array.from(container.querySelectorAll('[role="tab"]')).find((button) => button.textContent === 'Tillbehör');
+        const bahamaAccessoriesShortcut = Array.from(container.querySelectorAll('nav button')).find((button) => button.textContent.includes('BaHaMa tillbehör'));
         await act(async () => {
-            bahamaAccessoriesTab.click();
+            bahamaAccessoriesShortcut.click();
             await Promise.resolve();
         });
         expect(container.querySelector('[data-testid="inventory-location"]').textContent).toBe('/inventory?view=accessories');
         expect(container.textContent).toContain('Inga BaHaMa-tillbehör inlagda ännu');
 
-        const clickitupButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'ClickitUp');
+        const clickitupAccessoriesShortcut = Array.from(container.querySelectorAll('nav button')).find((button) => button.textContent.includes('ClickitUp tillbehör'));
+        await act(async () => {
+            clickitupAccessoriesShortcut.click();
+            await Promise.resolve();
+        });
+        expect(container.querySelector('[data-testid="inventory-location"]').textContent).toBe('/inventory?line=clickitup&tab=accessories');
+        expect(container.textContent).toContain('Stickfötter');
+
+        const clickitupButton = Array.from(container.querySelectorAll('nav button')).find((button) => button.textContent.startsWith('ClickitUp') && !button.textContent.includes('tillbehör'));
 
         await act(async () => {
             clickitupButton.click();
@@ -303,9 +311,11 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
         expect(container.textContent).toContain('Tillbehör · Stickfötter');
         expect(container.textContent).toContain('Sektion');
         expect(container.textContent).toContain('Dörr H');
-        expect(container.textContent).toContain('Sektioner & dörrar: 0 av 29');
-        expect(container.textContent).toContain('Tillbehör: 0 av 19');
-        expect(container.textContent).toContain('0 av 48 rader räknade');
+        expect(container.textContent).toContain('Sektioner: 0/13');
+        expect(container.textContent).toContain('Dörrar: 0/4');
+        expect(container.textContent).toContain('Hanar: 0/4');
+        expect(container.textContent).toContain('Tillbehör: 0/19');
+        expect(container.textContent).toContain('0 av 40 rader räknade');
         const openingAction = dispatch.mock.calls.map(([action]) => action).find((action) => action.type === 'SET_INVENTORY_DATA');
         expect(Object.values(openingAction.payload.clickitupAccessories).reduce((sum, value) => sum + value, 0)).toBe(843);
 
@@ -364,7 +374,7 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
         const base = createDefaultInventoryData();
         const local = { ...base, clickitupAccessories: { stolpe: 26 }, clickitupCounted: { 'accessory:stolpe': true } };
         const { container, dispatch } = await renderInventoryManager({ inventoryData: local, cloudInventoryData: local });
-        const clickitupButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'ClickitUp');
+        const clickitupButton = Array.from(container.querySelectorAll('nav button')).find((button) => button.textContent.startsWith('ClickitUp') && !button.textContent.includes('tillbehör'));
         await act(async () => { clickitupButton.click(); await Promise.resolve(); });
         const resetButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Ny inventeringsrunda');
         dispatch.mockClear();

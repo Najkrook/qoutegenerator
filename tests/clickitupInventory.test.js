@@ -74,10 +74,10 @@ describe('ClickitUp inventory', () => {
         expect(getClickitupFieldLabel('1200', 'dorr_h')).toBe('Dörr H');
         expect(getClickitupFieldLabel('980 special', 'hane_v')).toBe('Hane V');
 
-        expect(hasStandardDoorHaneFields('700')).toBe(true);
+        expect(hasStandardDoorHaneFields('700')).toBe(false);
         expect(hasStandardDoorHaneFields('1000')).toBe(true);
         expect(hasStandardDoorHaneFields('1100')).toBe(true);
-        expect(hasStandardDoorHaneFields('980 special')).toBe(true);
+        expect(hasStandardDoorHaneFields('980 special')).toBe(false);
         expect(hasStandardDoorHaneFields('1200')).toBe(false);
         expect(hasStandardDoorHaneFields('2000')).toBe(false);
 
@@ -93,21 +93,23 @@ describe('ClickitUp inventory', () => {
         expect(normalizeStockQuantity(Infinity)).toBe(0);
         expect(normalizeClickitupAccessories({ stickfot_std_singel: '8', unknown: 7, gangjarn_hane_v: -1 })).toEqual({ stickfot_std_singel: 8, gangjarn_hane_v: 0 });
         expect(normalizeClickitupCounted({
+            'size:1000': true,
             'size:700': true,
             'size:1200': true,
-            'field:1000:sektion': true,
+            'field:1100:sektion': true,
             'accessory:stolpe': true,
             'size:bad': true,
             'field:1000:unknown': true,
-            'size:1000': 'yes'
+            'size:1100': 'yes'
         })).toEqual({
-            'field:700:sektion': true,
-            'field:700:dorr_h': true,
-            'field:700:dorr_v': true,
-            'field:700:hane_h': true,
-            'field:700:hane_v': true,
-            'field:1200:sektion': true,
             'field:1000:sektion': true,
+            'field:1000:dorr_h': true,
+            'field:1000:dorr_v': true,
+            'field:1000:hane_h': true,
+            'field:1000:hane_v': true,
+            'field:700:sektion': true,
+            'field:1200:sektion': true,
+            'field:1100:sektion': true,
             'accessory:stolpe': true
         });
         const hydrated = hydrateQuoteState({
@@ -132,11 +134,14 @@ describe('ClickitUp inventory', () => {
             'accessory',
             'stolpe'
         );
-        expect(getClickitupCountProgress(checkedWithDoorAndAccessory.clickitupCounted, checkedWithDoorAndAccessory.clickitup)).toEqual({ done: 3, total: 48 });
+        expect(getClickitupCountProgress(checkedWithDoorAndAccessory.clickitupCounted, checkedWithDoorAndAccessory.clickitup)).toEqual({ done: 3, total: 40 });
         expect(getClickitupCountProgressBreakdown(checkedWithDoorAndAccessory.clickitupCounted, checkedWithDoorAndAccessory.clickitup)).toEqual({
-            sections: { done: 2, total: 29 },
+            sektioner: { done: 1, total: 13 },
+            dorrar: { done: 1, total: 4 },
+            hanar: { done: 0, total: 4 },
+            sections: { done: 2, total: 21 },
             accessories: { done: 1, total: 19 },
-            total: { done: 3, total: 48 }
+            total: { done: 3, total: 40 }
         });
         expect(getInventoryChanges(checkedWithDoorAndAccessory, baseline)).toHaveLength(3);
         expect(getInventoryChanges(checkedWithDoorAndAccessory, baseline).every((change) => !change.log)).toBe(true);
@@ -159,8 +164,8 @@ describe('ClickitUp inventory', () => {
         expect(clearedSize1000.clickitupCounted['field:1000:dorr_h']).toBeUndefined();
 
         const withSpecial1200 = setClickitupSizeQuantity(baseline, '1200', 'dorr_h', 2);
-        expect(getClickitupCountProgress(withSpecial1200.clickitupCounted, withSpecial1200.clickitup)).toEqual({ done: 0, total: 49 });
+        expect(getClickitupCountProgress(withSpecial1200.clickitupCounted, withSpecial1200.clickitup)).toEqual({ done: 0, total: 41 });
         const countedSpecial1200 = toggleClickitupFieldCounted(withSpecial1200, '1200', 'dorr_h');
-        expect(getClickitupCountProgress(countedSpecial1200.clickitupCounted, countedSpecial1200.clickitup)).toEqual({ done: 1, total: 49 });
+        expect(getClickitupCountProgress(countedSpecial1200.clickitupCounted, countedSpecial1200.clickitup)).toEqual({ done: 1, total: 41 });
     });
 });

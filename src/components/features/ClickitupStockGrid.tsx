@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import type { ClickitupFieldKey, ClickitupStockGridProps } from '../../types/contracts';
 import {
+    CLICKITUP_DOOR_FIELDS,
+    CLICKITUP_DOOR_HANE_FIELDS,
     CLICKITUP_FIELDS,
+    CLICKITUP_HANE_FIELDS,
     CLICKITUP_SIZES,
+    CLICKITUP_STANDARD_DOOR_HANE_SIZES,
     getClickitupDoorMeasurementMm,
     getClickitupFieldCountKey,
     getClickitupFieldLabel,
@@ -19,95 +23,40 @@ const fieldColor: Record<ClickitupFieldKey, string> = {
     hane_v: 'bg-sky-300/[0.10]'
 };
 
-const tableColumnColor: Record<ClickitupFieldKey, string> = {
-    sektion: '',
-    dorr_h: 'bg-rose-300/[0.10]',
-    dorr_v: 'bg-rose-300/[0.10]',
-    hane_h: 'bg-sky-300/[0.10]',
-    hane_v: 'bg-sky-300/[0.10]'
-};
+const SPECIAL_DOOR_HANE_SIZES = CLICKITUP_SIZES.filter((size) => !hasStandardDoorHaneFields(size));
 
-const fieldAccent: Record<ClickitupFieldKey, string> = {
-    sektion: 'bg-emerald-400',
-    dorr_h: 'bg-rose-300',
-    dorr_v: 'bg-rose-300',
-    hane_h: 'bg-sky-400',
-    hane_v: 'bg-sky-400'
-};
+function formatSizeHeading(size: string): string {
+    return /^\d+$/.test(size) ? `${size} mm` : size;
+}
 
-const SECTION_ONLY_FIELD_LIST = [CLICKITUP_FIELDS[0]] as const;
-
-function CountedButton({
+function CountedToggle({
     counted,
     onClick,
-    label,
-    variant = 'card'
+    label
 }: {
     counted: boolean;
     onClick: () => void;
     label: string;
-    variant?: 'card' | 'field' | 'compact' | 'cell';
 }) {
-    if (variant === 'cell') {
-        return (
-            <button
-                type="button"
-                onClick={onClick}
-                aria-pressed={counted}
-                aria-label={`${label}: ${counted ? 'räknad' : 'ej räknad'}`}
-                title={counted ? 'Räknad' : 'Markera räknad'}
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md border text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4] ${counted
-                    ? 'border-emerald-400/50 bg-emerald-400/20 text-emerald-200'
-                    : 'border-white/10 bg-white/[0.04] text-slate-400 hover:border-white/25 hover:bg-white/10 hover:text-slate-100'}`}
-            >
-                ✓
-            </button>
-        );
-    }
-
-    if (variant === 'field') {
-        return (
-            <button
-                type="button"
-                onClick={onClick}
-                aria-pressed={counted}
-                aria-label={`${label}: ${counted ? 'räknad' : 'ej räknad'}`}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4] ${counted
-                    ? 'border-emerald-400/40 bg-emerald-400/15 text-emerald-200'
-                    : 'border-white/15 bg-white/[0.04] text-slate-300 hover:border-white/30 hover:bg-white/10'}`}
-            >
-                <span
-                    aria-hidden="true"
-                    className={`flex h-4 w-4 items-center justify-center rounded border text-[11px] ${counted
-                        ? 'border-emerald-300 bg-emerald-400 text-[#0d1715]'
-                        : 'border-slate-500'}`}
-                >
-                    {counted ? '✓' : ''}
-                </span>
-                Räknad
-            </button>
-        );
-    }
-
-    const compact = variant === 'compact';
     return (
         <button
             type="button"
             onClick={onClick}
             aria-pressed={counted}
             aria-label={`${label}: ${counted ? 'räknad' : 'ej räknad'}`}
-            className={`${compact
-                ? 'inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-xs'
-                : 'min-h-11 rounded-lg px-3 py-2 text-sm'} border font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4] ${counted
-                ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200'
+            className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4] ${counted
+                ? 'border-emerald-400/40 bg-emerald-400/15 text-emerald-200'
                 : 'border-white/15 bg-white/[0.04] text-slate-300 hover:border-white/30 hover:bg-white/10'}`}
         >
-            {compact ? (
-                <>
-                    <span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded border text-[11px] ${counted ? 'border-emerald-300 bg-emerald-400 text-[#0d1715]' : 'border-slate-500'}`}>{counted ? '✓' : ''}</span>
-                    {counted ? 'Räknad' : 'Markera'}
-                </>
-            ) : counted ? '✓ Alla räknade' : 'Markera alla räknade'}
+            <span
+                aria-hidden="true"
+                className={`flex h-4 w-4 items-center justify-center rounded border text-[11px] ${counted
+                    ? 'border-emerald-300 bg-emerald-400 text-[#0d1715]'
+                    : 'border-slate-500'}`}
+            >
+                {counted ? '✓' : ''}
+            </span>
+            Räknad
         </button>
     );
 }
@@ -116,208 +65,278 @@ export function ClickitupStockGrid({
     inventoryData,
     cloudInventoryData,
     onSetStock,
-    onToggleFieldCounted,
-    onToggleSizeCounted
+    onToggleFieldCounted
 }: ClickitupStockGridProps) {
     const stock = inventoryData.clickitup || {};
     const saved = cloudInventoryData.clickitup || {};
     const countedMap = inventoryData.clickitupCounted || {};
-    const [expandedSpecialSizes, setExpandedSpecialSizes] = useState<Record<string, boolean>>({});
+    const [expandedSpecialSizes, setExpandedSpecialSizes] = useState<string[]>([]);
+    const [showSpecialPicker, setShowSpecialPicker] = useState(false);
 
-    const toggleSpecialSize = (size: string) => {
-        setExpandedSpecialSizes((current) => ({ ...current, [size]: !current[size] }));
+    const activeSpecialSizes = SPECIAL_DOOR_HANE_SIZES.filter(
+        (size) => hasSpecialDoorHaneData(size, stock, saved, countedMap) || expandedSpecialSizes.includes(size)
+    );
+    const availableSpecialSizes = SPECIAL_DOOR_HANE_SIZES.filter((size) => !activeSpecialSizes.includes(size));
+
+    const addSpecialSize = (size: string) => {
+        setExpandedSpecialSizes((current) => (current.includes(size) ? current : [...current, size]));
+        setShowSpecialPicker(false);
     };
 
-    const fieldControl = (size: string, field: typeof CLICKITUP_FIELDS[number], compact = false) => {
-        const fieldLabel = getClickitupFieldLabel(size, field.key);
-        const value = stock[size]?.[field.key] || 0;
-        const delta = value - (saved[size]?.[field.key] || 0);
-        const fieldCounted = countedMap[getClickitupFieldCountKey(size, field.key)] === true;
+    const collapseSpecialSize = (size: string) => {
+        setExpandedSpecialSizes((current) => current.filter((candidate) => candidate !== size));
+    };
+
+    const renderFieldRow = (size: string, fieldKey: ClickitupFieldKey, showLabel = true) => {
+        const fieldLabel = getClickitupFieldLabel(size, fieldKey);
+        const value = stock[size]?.[fieldKey] || 0;
+        const delta = value - (saved[size]?.[fieldKey] || 0);
+        const counted = countedMap[getClickitupFieldCountKey(size, fieldKey)] === true;
+        const accessibleLabel = `${fieldLabel} ${size}`;
+
         return (
-            <div className="flex min-w-0 flex-col items-start gap-1">
-                <div className="flex items-center gap-1.5">
-                    <StockQuantityControl
-                        label={`${fieldLabel} ${size}`}
-                        value={value}
-                        onSet={(next) => onSetStock(size, field.key, next)}
-                        showSix={compact}
-                        compact={compact}
-                        pendingDelta={compact ? delta : 0}
-                    />
-                    {compact ? (
-                        <CountedButton
-                            variant="cell"
-                            counted={fieldCounted}
-                            label={`${fieldLabel} ${size}`}
-                            onClick={() => onToggleFieldCounted(size, field.key)}
+            <div key={`${size}-${fieldKey}`} className={`rounded-lg p-2.5 ${fieldColor[fieldKey]}`}>
+                {showLabel ? <p className="m-0 mb-2 text-sm font-medium text-slate-200">{fieldLabel}</p> : null}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-col items-start gap-1">
+                        <StockQuantityControl
+                            label={accessibleLabel}
+                            value={value}
+                            onSet={(next) => onSetStock(size, fieldKey, next)}
+                            showSix
                         />
-                    ) : null}
+                        {delta !== 0 ? (
+                            <span className={`text-xs font-semibold ${delta > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                                Osparat {delta > 0 ? `+${delta}` : delta}
+                            </span>
+                        ) : null}
+                    </div>
+                    <CountedToggle
+                        counted={counted}
+                        label={accessibleLabel}
+                        onClick={() => onToggleFieldCounted(size, fieldKey)}
+                    />
                 </div>
-                {delta !== 0 && !compact ? <span className={`text-xs font-semibold ${delta > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>Osparat {delta > 0 ? `+${delta}` : delta}</span> : null}
             </div>
         );
     };
 
+    const sektionDone = CLICKITUP_SIZES.filter(
+        (size) => countedMap[getClickitupFieldCountKey(size, 'sektion')] === true
+    ).length;
+    const doorDone = CLICKITUP_STANDARD_DOOR_HANE_SIZES.flatMap((size) => CLICKITUP_DOOR_FIELDS.map((field) => `${size}:${field}`))
+        .filter((pair) => {
+            const [size, field] = pair.split(':') as [string, ClickitupFieldKey];
+            return countedMap[getClickitupFieldCountKey(size, field)] === true;
+        }).length;
+    const haneDone = CLICKITUP_STANDARD_DOOR_HANE_SIZES.flatMap((size) => CLICKITUP_HANE_FIELDS.map((field) => `${size}:${field}`))
+        .filter((pair) => {
+            const [size, field] = pair.split(':') as [string, ClickitupFieldKey];
+            return countedMap[getClickitupFieldCountKey(size, field)] === true;
+        }).length;
+
     return (
-        <div>
-            <div className="mb-4">
-                <h3 className="m-0 text-lg font-semibold text-slate-50">Sektioner och dörrar</h3>
-                <p className="m-0 mt-1 text-sm text-slate-400">Räkna varje del och markera den som räknad, eller markera hela storleken. För 1200 mm och uppåt kan specialdörrar och hanar fällas ut vid behov.</p>
-            </div>
+        <div className="space-y-7">
+            <section aria-label="Sektioner">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                        <h3 className="m-0 flex items-center gap-2 text-lg font-semibold text-slate-50">
+                            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                            Sektioner
+                        </h3>
+                        <p className="m-0 mt-1 text-sm text-slate-400">Räkna varje sektionslängd och markera den som räknad.</p>
+                    </div>
+                    <span className={`text-xs font-semibold ${sektionDone === CLICKITUP_SIZES.length ? 'text-emerald-300' : 'text-slate-400'}`}>
+                        {sektionDone}/{CLICKITUP_SIZES.length} räknade
+                    </span>
+                </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 min-[1700px]:hidden">
-                {CLICKITUP_SIZES.map((size) => {
-                    const isStandardDoorSize = hasStandardDoorHaneFields(size);
-                    const hasSpecialData = !isStandardDoorSize && hasSpecialDoorHaneData(size, stock, saved, countedMap);
-                    const showDoorHaneFields = isStandardDoorSize || hasSpecialData || expandedSpecialSizes[size] === true;
-                    const visibleFields = showDoorHaneFields ? CLICKITUP_FIELDS : SECTION_ONLY_FIELD_LIST;
-                    const visibleFieldKeys = visibleFields.map((field) => field.key);
-                    const countedCount = visibleFields.filter((field) => countedMap[getClickitupFieldCountKey(size, field.key)] === true).length;
-                    const allCounted = countedCount === visibleFields.length;
-                    const canCollapseSpecial = !isStandardDoorSize && expandedSpecialSizes[size] === true && !hasSpecialData;
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {CLICKITUP_SIZES.map((size) => {
+                        const counted = countedMap[getClickitupFieldCountKey(size, 'sektion')] === true;
+                        return (
+                            <section key={size} aria-label={`Sektion ${size}`} className="rounded-xl border border-white/10 bg-[#172027] p-3">
+                                <div className="mb-2.5 flex items-center justify-between gap-3">
+                                    <h4 className="m-0 text-lg font-bold text-slate-50">
+                                        {size} {/^\d+$/.test(size) ? <span className="text-sm font-normal text-slate-400">mm</span> : null}
+                                    </h4>
+                                    <span className={`text-xs ${counted ? 'font-semibold text-emerald-300' : 'text-slate-400'}`}>
+                                        {counted ? 'Räknad' : 'Återstår'}
+                                    </span>
+                                </div>
+                                {renderFieldRow(size, 'sektion', false)}
+                            </section>
+                        );
+                    })}
+                </div>
+            </section>
 
-                    return (
-                        <section key={size} aria-label={`Storlek ${size}`} className="flex flex-col rounded-xl border border-white/10 bg-[#172027] p-3">
-                            <div className="mb-3 flex items-center justify-between gap-3">
-                                <h4 className="m-0 text-lg font-bold text-slate-50">
-                                    {size} {/^\d+$/.test(size) ? <span className="text-sm font-normal text-slate-400">mm</span> : null}
-                                </h4>
-                                {allCounted ? (
-                                    <span className="text-xs font-semibold text-emerald-300">Räknad</span>
-                                ) : countedCount > 0 ? (
-                                    <span className="text-xs font-semibold text-amber-200">{countedCount}/{visibleFields.length} räknade</span>
-                                ) : (
-                                    <span className="text-xs text-slate-400">Återstår</span>
-                                )}
-                            </div>
-                            <div className="space-y-3">
-                                {visibleFields.map((field) => {
-                                    const fieldLabel = getClickitupFieldLabel(size, field.key);
-                                    const fieldCounted = countedMap[getClickitupFieldCountKey(size, field.key)] === true;
-                                    return (
-                                        <div key={field.key} className={`rounded-lg p-2.5 ${fieldColor[field.key]}`}>
-                                            <p className="m-0 mb-2 text-sm font-medium text-slate-200">{fieldLabel}</p>
-                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                {fieldControl(size, field)}
-                                                <CountedButton
-                                                    variant="field"
-                                                    counted={fieldCounted}
-                                                    label={`${fieldLabel} ${size}`}
-                                                    onClick={() => onToggleFieldCounted(size, field.key)}
-                                                />
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                                {!isStandardDoorSize && !showDoorHaneFields ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => toggleSpecialSize(size)}
-                                        className="min-h-10 rounded-lg border border-dashed border-white/20 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-slate-300 transition-colors hover:border-white/35 hover:bg-white/10 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4]"
-                                    >
-                                        + Special (dörr/hane)
-                                    </button>
-                                ) : canCollapseSpecial ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => toggleSpecialSize(size)}
-                                        className="min-h-10 rounded-lg border border-white/15 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-slate-300 transition-colors hover:border-white/30 hover:bg-white/10 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4]"
-                                    >
-                                        Dölj special
-                                    </button>
-                                ) : <span />}
-                                {visibleFields.length > 1 ? (
-                                    <CountedButton
-                                        counted={allCounted}
-                                        label={`Storlek ${size}`}
-                                        onClick={() => onToggleSizeCounted(size, visibleFieldKeys)}
-                                    />
-                                ) : null}
-                            </div>
-                        </section>
-                    );
-                })}
-            </div>
+            <section aria-label="Dörrar" className="border-t border-white/10 pt-6">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                        <h3 className="m-0 flex items-center gap-2 text-lg font-semibold text-slate-50">
+                            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-rose-300" />
+                            Dörrar
+                        </h3>
+                        <p className="m-0 mt-1 text-sm text-slate-400">Dörrar är 20 mm kortare än motsvarande sektion (980 mm till 1000-öppning, 1080 mm till 1100-öppning).</p>
+                    </div>
+                    <span className={`text-xs font-semibold ${doorDone === 4 ? 'text-emerald-300' : 'text-slate-400'}`}>
+                        {doorDone}/4 räknade
+                    </span>
+                </div>
 
-            <div className="hidden min-[1700px]:block">
-                <table className="w-full table-fixed border-collapse text-left">
-                    <colgroup>
-                        <col className="w-[132px]" />
-                        {CLICKITUP_FIELDS.map((field) => <col key={field.key} />)}
-                        <col className="w-[116px]" />
-                    </colgroup>
-                    <thead>
-                        <tr className="border-b border-white/15 bg-white/[0.025] text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                            <th className="px-3 py-3">Storlek</th>
-                            {CLICKITUP_FIELDS.map((field) => <th key={field.key} className={`border-l border-white/[0.04] px-2 py-3 ${tableColumnColor[field.key]}`}><span className="inline-flex items-center gap-2"><span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${fieldAccent[field.key]}`} />{field.label}</span></th>)}
-                            <th className="px-2 py-3">Räknad</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {CLICKITUP_SIZES.map((size) => {
-                            const isStandardDoorSize = hasStandardDoorHaneFields(size);
-                            const hasSpecialData = !isStandardDoorSize && hasSpecialDoorHaneData(size, stock, saved, countedMap);
-                            const showDoorHaneFields = isStandardDoorSize || hasSpecialData || expandedSpecialSizes[size] === true;
-                            const visibleFields = showDoorHaneFields ? CLICKITUP_FIELDS : SECTION_ONLY_FIELD_LIST;
-                            const visibleFieldKeys = visibleFields.map((field) => field.key);
-                            const countedCount = visibleFields.filter((field) => countedMap[getClickitupFieldCountKey(size, field.key)] === true).length;
-                            const allCounted = countedCount === visibleFields.length;
-                            const doorMeasurementMm = getClickitupDoorMeasurementMm(size);
-                            const canCollapseSpecial = !isStandardDoorSize && expandedSpecialSizes[size] === true && !hasSpecialData;
+                <div className="grid gap-3 md:grid-cols-2">
+                    {CLICKITUP_STANDARD_DOOR_HANE_SIZES.map((size) => {
+                        const doorMm = getClickitupDoorMeasurementMm(size);
+                        const countedCount = CLICKITUP_DOOR_FIELDS.filter(
+                            (field) => countedMap[getClickitupFieldCountKey(size, field)] === true
+                        ).length;
+                        const headingLabel = doorMm ? `${doorMm} mm` : formatSizeHeading(size);
+
+                        return (
+                            <section key={`door-${size}`} aria-label={`Dörrar ${headingLabel}`} className="rounded-xl border border-white/10 bg-[#172027] p-3">
+                                <div className="mb-3 flex items-center justify-between gap-3">
+                                    <div>
+                                        <h4 className="m-0 text-lg font-bold text-slate-50">
+                                            {doorMm ?? size} <span className="text-sm font-normal text-slate-400">mm</span>
+                                        </h4>
+                                        <p className="m-0 text-xs text-slate-400">{size}-öppning</p>
+                                    </div>
+                                    {countedCount === 2 ? (
+                                        <span className="text-xs font-semibold text-emerald-300">Räknad</span>
+                                    ) : countedCount > 0 ? (
+                                        <span className="text-xs font-semibold text-amber-200">{countedCount}/2 räknade</span>
+                                    ) : (
+                                        <span className="text-xs text-slate-400">Återstår</span>
+                                    )}
+                                </div>
+                                <div className="space-y-3">
+                                    {CLICKITUP_DOOR_FIELDS.map((field) => renderFieldRow(size, field, true))}
+                                </div>
+                            </section>
+                        );
+                    })}
+                </div>
+            </section>
+
+            <section aria-label="Hanar" className="border-t border-white/10 pt-6">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                        <h3 className="m-0 flex items-center gap-2 text-lg font-semibold text-slate-50">
+                            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-sky-400" />
+                            Hanar
+                        </h3>
+                        <p className="m-0 mt-1 text-sm text-slate-400">Standardhanar i 1000 mm och 1100 mm.</p>
+                    </div>
+                    <span className={`text-xs font-semibold ${haneDone === 4 ? 'text-emerald-300' : 'text-slate-400'}`}>
+                        {haneDone}/4 räknade
+                    </span>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                    {CLICKITUP_STANDARD_DOOR_HANE_SIZES.map((size) => {
+                        const countedCount = CLICKITUP_HANE_FIELDS.filter(
+                            (field) => countedMap[getClickitupFieldCountKey(size, field)] === true
+                        ).length;
+
+                        return (
+                            <section key={`hane-${size}`} aria-label={`Hanar ${size} mm`} className="rounded-xl border border-white/10 bg-[#172027] p-3">
+                                <div className="mb-3 flex items-center justify-between gap-3">
+                                    <h4 className="m-0 text-lg font-bold text-slate-50">
+                                        {size} <span className="text-sm font-normal text-slate-400">mm</span>
+                                    </h4>
+                                    {countedCount === 2 ? (
+                                        <span className="text-xs font-semibold text-emerald-300">Räknad</span>
+                                    ) : countedCount > 0 ? (
+                                        <span className="text-xs font-semibold text-amber-200">{countedCount}/2 räknade</span>
+                                    ) : (
+                                        <span className="text-xs text-slate-400">Återstår</span>
+                                    )}
+                                </div>
+                                <div className="space-y-3">
+                                    {CLICKITUP_HANE_FIELDS.map((field) => renderFieldRow(size, field, true))}
+                                </div>
+                            </section>
+                        );
+                    })}
+                </div>
+            </section>
+
+            <section aria-label="Specialdörrar och specialhanar" className="border-t border-white/10 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 className="m-0 text-sm font-semibold text-slate-200">Specialdörrar &amp; specialhanar</h3>
+                        <p className="m-0 mt-0.5 text-xs text-slate-400">För enstaka dörrar eller hanar i övriga storlekar (t.ex. 700, 1200–2000 eller 980 special).</p>
+                    </div>
+                    {availableSpecialSizes.length > 0 ? (
+                        <button
+                            type="button"
+                            onClick={() => setShowSpecialPicker((open) => !open)}
+                            aria-expanded={showSpecialPicker}
+                            className="min-h-10 rounded-lg border border-dashed border-white/20 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-white/35 hover:bg-white/10"
+                        >
+                            {showSpecialPicker ? 'Stäng väljare' : '+ Lägg till specialdörr / hane'}
+                        </button>
+                    ) : null}
+                </div>
+
+                {showSpecialPicker && availableSpecialSizes.length > 0 ? (
+                    <div className="mt-3 rounded-xl border border-white/10 bg-[#131b21] p-3">
+                        <p className="m-0 mb-2 text-xs font-semibold text-slate-300">Välj storlek att visa dörrar och hanar för:</p>
+                        <div className="flex flex-wrap gap-2">
+                            {availableSpecialSizes.map((size) => (
+                                <button
+                                    key={size}
+                                    type="button"
+                                    onClick={() => addSpecialSize(size)}
+                                    className="min-h-9 rounded-lg border border-white/15 bg-[#19242b] px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:border-[#e8e1d4] hover:bg-white/10"
+                                >
+                                    {formatSizeHeading(size)}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                ) : null}
+
+                {activeSpecialSizes.length > 0 ? (
+                    <div className="mt-3 grid gap-3 md:grid-cols-2">
+                        {activeSpecialSizes.map((size) => {
+                            const hasData = hasSpecialDoorHaneData(size, stock, saved, countedMap);
+                            const canCollapse = !hasData && expandedSpecialSizes.includes(size);
+                            const countedCount = CLICKITUP_DOOR_HANE_FIELDS.filter(
+                                (field) => countedMap[getClickitupFieldCountKey(size, field)] === true
+                            ).length;
 
                             return (
-                                <tr key={size} className="border-b border-white/[0.08] transition-colors hover:bg-white/[0.035]">
-                                    <th scope="row" className={`border-l-2 px-3 py-2 text-sm font-semibold tabular-nums text-slate-100 ${allCounted ? 'border-emerald-400' : countedCount > 0 ? 'border-amber-300/70' : 'border-transparent'}`}>
-                                        <div>{size}</div>
-                                        {doorMeasurementMm ? (
-                                            <span className="block text-[11px] font-normal text-slate-400">Dörr {doorMeasurementMm} mm</span>
-                                        ) : null}
-                                        {canCollapseSpecial ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => toggleSpecialSize(size)}
-                                                className="mt-1 text-[11px] font-medium text-slate-400 underline hover:text-slate-200"
-                                            >
-                                                Dölj special
-                                            </button>
-                                        ) : null}
-                                    </th>
-                                    <td className={`border-l border-white/[0.04] px-2 py-2 ${tableColumnColor.sektion}`}>
-                                        {fieldControl(size, CLICKITUP_FIELDS[0], true)}
-                                    </td>
-                                    {showDoorHaneFields ? (
-                                        CLICKITUP_FIELDS.slice(1).map((field) => (
-                                            <td key={field.key} className={`border-l border-white/[0.04] px-2 py-2 ${tableColumnColor[field.key]}`}>
-                                                {fieldControl(size, field, true)}
-                                            </td>
-                                        ))
-                                    ) : (
-                                        <td colSpan={4} className="border-l border-white/[0.04] px-3 py-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => toggleSpecialSize(size)}
-                                                className="inline-flex h-9 items-center rounded-md border border-dashed border-white/20 bg-white/[0.03] px-3 text-xs font-semibold text-slate-300 transition-colors hover:border-white/35 hover:bg-white/10 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8e1d4]"
-                                            >
-                                                + Special (dörr/hane)
-                                            </button>
-                                        </td>
-                                    )}
-                                    <td className="px-2 py-2">
-                                        <CountedButton
-                                            variant="compact"
-                                            counted={allCounted}
-                                            label={`Storlek ${size}`}
-                                            onClick={() => onToggleSizeCounted(size, visibleFieldKeys)}
-                                        />
-                                    </td>
-                                </tr>
+                                <section key={`special-${size}`} aria-label={`Special ${size}`} className="rounded-xl border border-white/10 bg-[#172027] p-3">
+                                    <div className="mb-3 flex items-center justify-between gap-3">
+                                        <h4 className="m-0 text-base font-bold text-slate-50">
+                                            Special · {formatSizeHeading(size)}
+                                        </h4>
+                                        <div className="flex items-center gap-3">
+                                            <span className={`text-xs ${countedCount === 4 ? 'font-semibold text-emerald-300' : countedCount > 0 ? 'font-semibold text-amber-200' : 'text-slate-400'}`}>
+                                                {countedCount === 4 ? 'Räknad' : countedCount > 0 ? `${countedCount}/4 räknade` : 'Återstår'}
+                                            </span>
+                                            {canCollapse ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => collapseSpecialSize(size)}
+                                                    className="text-xs font-medium text-slate-400 underline hover:text-slate-200"
+                                                >
+                                                    Dölj
+                                                </button>
+                                            ) : null}
+                                        </div>
+                                    </div>
+                                    <div className="space-y-3">
+                                        {CLICKITUP_FIELDS.slice(1).map((field) => renderFieldRow(size, field.key, true))}
+                                    </div>
+                                </section>
                             );
                         })}
-                    </tbody>
-                </table>
-            </div>
+                    </div>
+                ) : null}
+            </section>
         </div>
     );
 }

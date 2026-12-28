@@ -1458,7 +1458,6 @@ export interface ClickitupStockGridProps {
     cloudInventoryData: InventoryData;
     onSetStock: (size: string, field: ClickitupFieldKey, value: number) => void;
     onToggleFieldCounted: (size: string, field: ClickitupFieldKey) => void;
-    onToggleSizeCounted: (size: string, fields: readonly ClickitupFieldKey[]) => void;
 }
 
 export interface RetailerManagerProps {}

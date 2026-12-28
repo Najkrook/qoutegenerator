@@ -11,8 +11,11 @@ export const CLICKITUP_FIELDS = [
 ] as const;
 
 export const CLICKITUP_DOOR_HANE_FIELDS: readonly ClickitupFieldKey[] = ['dorr_h', 'dorr_v', 'hane_h', 'hane_v'];
+export const CLICKITUP_DOOR_FIELDS: readonly ClickitupFieldKey[] = ['dorr_h', 'dorr_v'];
+export const CLICKITUP_HANE_FIELDS: readonly ClickitupFieldKey[] = ['hane_h', 'hane_v'];
+export const CLICKITUP_STANDARD_DOOR_HANE_SIZES = ['1000', '1100'] as const;
 
-const STANDARD_DOOR_HANE_SIZES = new Set<string>(['700', '1000', '1100', '980 special']);
+const STANDARD_DOOR_HANE_SIZES = new Set<string>(CLICKITUP_STANDARD_DOOR_HANE_SIZES);
 const ALL_FIELD_KEYS: readonly ClickitupFieldKey[] = CLICKITUP_FIELDS.map((field) => field.key);
 const SECTION_ONLY_FIELDS: readonly ClickitupFieldKey[] = ['sektion'];
 
@@ -135,6 +138,9 @@ export function getClickitupCountKey(type: 'size' | 'accessory', id: string): st
 }
 
 export interface ClickitupCountProgressBreakdown {
+    sektioner: { done: number; total: number };
+    dorrar: { done: number; total: number };
+    hanar: { done: number; total: number };
     sections: { done: number; total: number };
     accessories: { done: number; total: number };
     total: { done: number; total: number };
@@ -144,29 +150,52 @@ export function getClickitupCountProgressBreakdown(
     counted: Record<string, true>,
     stock?: ClickitupStockMap
 ): ClickitupCountProgressBreakdown {
-    const sectionKeys = new Set<string>(
-        CLICKITUP_SIZES.flatMap((size) => getStandardClickitupFieldsForSize(size).map((field) => getClickitupFieldCountKey(size, field)))
+    const sektionKeys = new Set<string>(
+        CLICKITUP_SIZES.map((size) => getClickitupFieldCountKey(size, 'sektion'))
     );
+    const doorKeys = new Set<string>(
+        CLICKITUP_STANDARD_DOOR_HANE_SIZES.flatMap((size) => CLICKITUP_DOOR_FIELDS.map((field) => getClickitupFieldCountKey(size, field)))
+    );
+    const haneKeys = new Set<string>(
+        CLICKITUP_STANDARD_DOOR_HANE_SIZES.flatMap((size) => CLICKITUP_HANE_FIELDS.map((field) => getClickitupFieldCountKey(size, field)))
+    );
+
     for (const size of CLICKITUP_SIZES) {
         if (hasStandardDoorHaneFields(size)) continue;
-        for (const field of CLICKITUP_DOOR_HANE_FIELDS) {
+        for (const field of CLICKITUP_DOOR_FIELDS) {
             const key = getClickitupFieldCountKey(size, field);
             if ((stock?.[size]?.[field] || 0) > 0 || counted[key] === true) {
-                sectionKeys.add(key);
+                doorKeys.add(key);
+            }
+        }
+        for (const field of CLICKITUP_HANE_FIELDS) {
+            const key = getClickitupFieldCountKey(size, field);
+            if ((stock?.[size]?.[field] || 0) > 0 || counted[key] === true) {
+                haneKeys.add(key);
             }
         }
     }
-    let sectionsDone = 0;
-    for (const key of sectionKeys) {
-        if (counted[key] === true) sectionsDone += 1;
-    }
-    let accessoriesDone = 0;
-    for (const key of validAccessoryCountKeys) {
-        if (counted[key] === true) accessoriesDone += 1;
-    }
-    const sections = { done: sectionsDone, total: sectionKeys.size };
-    const accessories = { done: accessoriesDone, total: validAccessoryCountKeys.size };
+
+    const countDone = (keys: Set<string>): number => {
+        let done = 0;
+        for (const key of keys) {
+            if (counted[key] === true) done += 1;
+        }
+        return done;
+    };
+
+    const sektioner = { done: countDone(sektionKeys), total: sektionKeys.size };
+    const dorrar = { done: countDone(doorKeys), total: doorKeys.size };
+    const hanar = { done: countDone(haneKeys), total: haneKeys.size };
+    const sections = {
+        done: sektioner.done + dorrar.done + hanar.done,
+        total: sektioner.total + dorrar.total + hanar.total
+    };
+    const accessories = { done: countDone(validAccessoryCountKeys), total: validAccessoryCountKeys.size };
     return {
+        sektioner,
+        dorrar,
+        hanar,
         sections,
         accessories,
         total: { done: sections.done + accessories.done, total: sections.total + accessories.total }
