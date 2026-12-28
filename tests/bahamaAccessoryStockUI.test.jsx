@@ -57,22 +57,24 @@ describe('BahamaAccessoryStock UI', () => {
         expect(within(screen.getByRole('region', { name: 'Textildukar' })).getByText('Textilduk Jumbrella 4x4 Kvadrat – 9577 - snow (med kappa)')).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: '+ Lägg till tillbehör' }));
-        fireEvent.click(screen.getByRole('radio', { name: 'Hylsor & fötter' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Gjuthylsa' }));
+        fireEvent.click(screen.getByRole('radio', { name: 'Hylsor' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Gjuthylsa 0451' }));
+        expect(screen.getByRole('button', { name: 'Tipping base' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Markrör' })).toBeNull();
         fireEvent.change(screen.getByLabelText('Antal'), { target: { value: '12' } });
         fireEvent.click(screen.getByRole('button', { name: 'Lägg till' }));
 
-        expect(screen.getByRole('region', { name: 'Hylsor & fötter' })).toBeTruthy();
+        expect(screen.getByRole('region', { name: 'Hylsor' })).toBeTruthy();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Gjuthylsa: ej räknad' }));
-        expect(screen.getByRole('button', { name: 'Gjuthylsa: räknad' }).getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: 'Gjuthylsa 0451: ej räknad' }));
+        expect(screen.getByRole('button', { name: 'Gjuthylsa 0451: räknad' }).getAttribute('aria-pressed')).toBe('true');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Öka Gjuthylsa med 1' }));
-        expect(screen.getByRole('textbox', { name: 'Antal Gjuthylsa' }).value).toBe('13');
-        expect(screen.getByRole('button', { name: 'Gjuthylsa: ej räknad' }).getAttribute('aria-pressed')).toBe('false');
+        fireEvent.click(screen.getByRole('button', { name: 'Öka Gjuthylsa 0451 med 1' }));
+        expect(screen.getByRole('textbox', { name: 'Antal Gjuthylsa 0451' }).value).toBe('13');
+        expect(screen.getByRole('button', { name: 'Gjuthylsa 0451: ej räknad' }).getAttribute('aria-pressed')).toBe('false');
 
         fireEvent.change(screen.getByLabelText('Sök bland BaHaMa-tillbehör'), { target: { value: 'mushroom' } });
-        expect(screen.queryByRole('region', { name: 'Hylsor & fötter' })).toBeNull();
+        expect(screen.queryByRole('region', { name: 'Hylsor' })).toBeNull();
         expect(screen.getByText('Textilduk Jumbrella 4x4 Kvadrat – 9947 - mushroom (med kappa)')).toBeTruthy();
         expect(screen.queryByText('Textilduk Jumbrella 4x4 Kvadrat – 9577 - snow (med kappa)')).toBeNull();
     });

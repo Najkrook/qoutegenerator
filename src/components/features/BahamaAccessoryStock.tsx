@@ -404,7 +404,7 @@ export function BahamaAccessoryStock({
                                     type="text"
                                     value={nameDraft}
                                     onChange={(event) => setNameDraft(event.target.value)}
-                                    placeholder={categoryDraft === 'hylsor-fotter' ? 't.ex. Gjuthylsa, Fot 0451, Tipping Base' : 't.ex. Hängränna 4x4, Skyddsfodral'}
+                                    placeholder={categoryDraft === 'hylsor-fotter' ? 't.ex. Gjuthylsa 0451, Tipping base' : 't.ex. Hängränna 4x4, Skyddsfodral'}
                                     className="min-h-11 rounded-lg border border-white/15 bg-[#0c1217] px-3 py-2 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#e8e1d4]"
                                 />
                             </label>
@@ -537,7 +537,7 @@ export function BahamaAccessoryStock({
                                 onClick={() => openCreateForm('hylsor-fotter')}
                                 className="min-h-10 rounded-lg border border-[#e8e1d4] bg-[#e8e1d4] px-3.5 py-2 text-xs font-semibold text-[#10161b] hover:bg-white"
                             >
-                                + Lägg till hylsa / fot
+                                + Lägg till hylsa
                             </button>
                             <button
                                 type="button"

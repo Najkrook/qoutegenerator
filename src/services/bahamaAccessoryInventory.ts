@@ -7,7 +7,7 @@ import type {
 import { normalizeStockQuantity } from './clickitupInventory';
 
 export const BAHAMA_ACCESSORY_CATEGORIES = [
-    { id: 'hylsor-fotter', label: 'Hylsor & fötter' },
+    { id: 'hylsor-fotter', label: 'Hylsor' },
     { id: 'textildukar', label: 'Textildukar' },
     { id: 'profilror', label: 'Profilrör' },
     { id: 'ovrigt', label: 'Övrigt' }
@@ -19,7 +19,7 @@ export const BAHAMA_ACCESSORY_CONDITION_LABELS: Record<BahamaAccessoryCondition,
 };
 
 export const BAHAMA_ACCESSORY_QUICK_NAMES: Record<BahamaAccessoryCategory, readonly string[]> = {
-    'hylsor-fotter': ['Gjuthylsa', 'In-Ground Tipping Base', 'Fot 0451', 'Markrör', 'Connecting Components'],
+    'hylsor-fotter': ['Gjuthylsa 0451', 'Tipping base'],
     textildukar: ['Textilduk', 'Reservduk'],
     profilror: ['Profilrör', 'Maströr', 'Stativrör'],
     ovrigt: ['Hängränna', 'Sidovägg', 'Skyddsfodral', 'Belysning']
@@ -81,7 +81,7 @@ export function buildBahamaAccessoryDisplayName(draft: BahamaAccessoryDraftInput
     }
 
     if (draft.category === 'hylsor-fotter') {
-        return ['Hylsa / fot', model].filter(Boolean).join(' ');
+        return ['Hylsa', model].filter(Boolean).join(' ');
     }
 
     return '';
