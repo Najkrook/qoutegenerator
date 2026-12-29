@@ -48,6 +48,7 @@ export function InventoryTable({ items, selectedItemId, onSelect }: InventoryTab
                             return (
                                 <tr
                                     key={item.id}
+                                    data-inventory-row-qr-id={item.qrId}
                                     onClick={() => onSelect(item)}
                                     className={`cursor-pointer border-b border-white/[0.06] transition-colors ${
                                         isSelected ? 'bg-[#26313a]' : 'hover:bg-white/[0.04]'

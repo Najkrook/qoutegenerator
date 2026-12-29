@@ -7,6 +7,7 @@ import { InventoryTable } from '../components/features/InventoryTable';
 import { ClickitupStockGrid } from '../components/features/ClickitupStockGrid';
 import { ClickitupAccessoryStock } from '../components/features/ClickitupAccessoryStock';
 import { ClickitupInventoryValueDashboard } from '../components/features/ClickitupInventoryValueDashboard';
+import { BahamaInventoryValueDashboard } from '../components/features/BahamaInventoryValueDashboard';
 import { OtherInventoryStock } from '../components/features/OtherInventoryStock';
 import { BahamaAccessoryStock } from '../components/features/BahamaAccessoryStock';
 import { InventoryItemModal } from '../components/features/InventoryItemModal';
@@ -18,6 +19,7 @@ import {
     type BahamaStorageFocusRequest
 } from '../components/features/BahamaStorageMap';
 import { BahamaMoveDialog } from '../components/features/BahamaMoveDialog';
+import { BahamaCreateDialog } from '../components/features/BahamaCreateDialog';
 import {
     BAHAMA_INVENTORY_STATUSES,
     cloneInventoryData,
@@ -71,6 +73,7 @@ import {
 import {
     formatBahamaStorageLocation,
     groupBahamaInventoryByStorageLocation,
+    parseBahamaStorageLocation,
     type BahamaRackNumber,
     type BahamaStorageGrouping,
     type BahamaStorageLocation
@@ -219,9 +222,13 @@ export function InventoryManager(_props: InventoryManagerProps) {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [draggingBahamaQrId, setDraggingBahamaQrId] = useState<string | null>(null);
     const [moveDialogQrId, setMoveDialogQrId] = useState<string | null>(null);
+    const [createDialogState, setCreateDialogState] = useState<{
+        initialLocation: BahamaStorageLocation | null;
+    } | null>(null);
     const [storageFocusRequest, setStorageFocusRequest] = useState<BahamaStorageFocusRequest | null>(null);
     const storageFocusSequence = useRef(0);
     const dropHandledRef = useRef(false);
+    const inspectorAnchorRef = useRef<HTMLDivElement | null>(null);
 
     const inventoryData = useMemo(() => getSafeInventoryData(state.inventoryData), [state.inventoryData]);
     const cloudInventoryData = useMemo(() => getSafeInventoryData(state.cloudInventoryData), [state.cloudInventoryData]);
@@ -379,15 +386,56 @@ export function InventoryManager(_props: InventoryManagerProps) {
         setInspectorMode('edit');
     };
 
+    const handleJumpToBahamaItem = (qrId: string) => {
+        const targetItem = sortedBahamaItems.find((item) => item.qrId === qrId);
+        if (!targetItem) {
+            return;
+        }
+
+        setSelectedBahamaQrId(targetItem.qrId);
+        setInspectorMode('edit');
+
+        if (inventoryRoute.view === 'list') {
+            if (!filteredBahamaItems.some((item) => item.qrId === targetItem.qrId)) {
+                setSearchTerm('');
+                setStatusFilter('all');
+                setSizeFilter('all');
+            }
+            window.requestAnimationFrame(() => {
+                const rowElement = document.querySelector(`[data-inventory-row-qr-id="${targetItem.qrId}"]`);
+                if (rowElement && typeof rowElement.scrollIntoView === 'function') {
+                    rowElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    inspectorAnchorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+                }
+            });
+            return;
+        }
+
+        const parsedLocation = parseBahamaStorageLocation(targetItem.location);
+        if (parsedLocation) {
+            navigateInventory('rack', parsedLocation.rack);
+        }
+        window.requestAnimationFrame(() => {
+            inspectorAnchorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        });
+    };
+
     const requestStorageFocus = (qrId: string) => {
         storageFocusSequence.current += 1;
         setStorageFocusRequest({ qrId, sequence: storageFocusSequence.current });
     };
 
     const handleCreateItem = () => {
-        navigateInventory('list');
-        setSelectedBahamaQrId(null);
-        setInspectorMode('create');
+        setCreateDialogState({ initialLocation: null });
+    };
+
+    const handleOpenCreateAtSlot = (location: BahamaStorageLocation) => {
+        setCreateDialogState({ initialLocation: location });
+    };
+
+    const handleAddBahamaItem = (item: BahamaInventoryV2Item) => {
+        handleSaveBahamaItem(item, null);
     };
 
     const handleSaveBahamaItem = (item: BahamaInventoryV2Item, previousId: string | null) => {
@@ -683,18 +731,22 @@ export function InventoryManager(_props: InventoryManagerProps) {
     };
 
     const inventoryInspector = (
-        <InventoryItemModal
-            item={inspectorMode === 'create' ? null : selectedItem}
-            mode={inspectorMode}
-            existingIds={bahamaItems.map((item) => item.id)}
-            onSave={handleSaveBahamaItem}
-            onDelete={(item) => {
-                void handleDeleteBahamaItem(item);
-            }}
-            onCancel={() => {
-                setInspectorMode(selectedItem ? 'edit' : 'view');
-            }}
-        />
+        <div ref={inspectorAnchorRef} className="min-w-0 shrink-0">
+            <InventoryItemModal
+                item={inspectorMode === 'create' ? null : selectedItem}
+                mode={inspectorMode}
+                existingIds={bahamaItems.map((item) => item.id)}
+                grouping={storagePresentation.grouping}
+                defaultRack={inventoryRoute.rack}
+                onSave={handleSaveBahamaItem}
+                onDelete={(item) => {
+                    void handleDeleteBahamaItem(item);
+                }}
+                onCancel={() => {
+                    setInspectorMode(selectedItem ? 'edit' : 'view');
+                }}
+            />
+        </div>
     );
 
     const pendingChangesPanel = (
@@ -744,7 +796,7 @@ export function InventoryManager(_props: InventoryManagerProps) {
     }
 
     return (
-        <div className="flex h-full min-h-[40rem] overflow-hidden rounded-xl border border-panel-border bg-[#0d1115] text-slate-100">
+        <div className="flex h-full min-h-[40rem] overflow-clip rounded-xl border border-panel-border bg-[#0d1115] text-slate-100">
             <aside className="hidden w-[248px] shrink-0 border-r border-white/10 bg-[#10161b] p-5 lg:flex lg:flex-col">
                 <div className="mb-8">
                     <p className="m-0 text-xs font-semibold uppercase text-slate-500">Brixx</p>
@@ -875,7 +927,16 @@ export function InventoryManager(_props: InventoryManagerProps) {
                 </header>
 
                 {activeLine === 'bahama' ? (
-                    <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
+                    <div className="min-h-0 flex-1 p-4 md:p-6">
+                        {inventoryRoute.view !== 'accessories' ? (
+                            <BahamaInventoryValueDashboard
+                                inventoryData={inventoryData}
+                                cloudInventoryData={cloudInventoryData}
+                                defaultExchangeRate={state.exchangeRate}
+                                selectedItemQrId={selectedBahamaQrId}
+                                onSelectItem={handleJumpToBahamaItem}
+                            />
+                        ) : null}
                         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                             <InventoryViewTabs
                                 view={inventoryRoute.view}
@@ -1013,7 +1074,10 @@ export function InventoryManager(_props: InventoryManagerProps) {
                                     />
                                 </section>
 
-                                <div className="grid min-h-0 gap-4 xl:grid-rows-[minmax(0,1fr)_auto]">
+                                <div
+                                    data-testid="bahama-list-inspector-rail"
+                                    className="flex min-h-0 flex-col gap-4 xl:sticky xl:top-4 xl:self-start xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto xl:pr-1"
+                                >
                                     {inventoryInspector}
                                     {pendingChangesPanel}
                                 </div>
@@ -1025,6 +1089,7 @@ export function InventoryManager(_props: InventoryManagerProps) {
                                         rack={selectedRack}
                                         selectedItemQrId={selectedBahamaQrId}
                                         onSelectItem={handleSelectItem}
+                                        onAddAtSlot={handleOpenCreateAtSlot}
                                         onOpenRack={(rack) => navigateInventory('rack', rack)}
                                         onBackToMap={() => navigateInventory('map')}
                                         draggingItemQrId={draggingBahamaQrId}
@@ -1060,6 +1125,32 @@ export function InventoryManager(_props: InventoryManagerProps) {
                                 />
                             </div>
                         )}
+                        {changesPending && inventoryRoute.view !== 'accessories' ? (
+                            <div
+                                role="region"
+                                aria-label="Osparade lagerändringar"
+                                className="sticky bottom-0 z-20 -mx-4 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-emerald-400/25 bg-[#0f171b]/95 px-4 py-3 shadow-[0_-12px_32px_rgba(0,0,0,0.35)] backdrop-blur md:-mx-6 md:px-6"
+                            >
+                                <div>
+                                    <p className="m-0 text-sm font-semibold text-emerald-100">
+                                        {changes.length} {changes.length === 1 ? 'osparad ändring' : 'osparade ändringar'}
+                                    </p>
+                                    <p className="m-0 mt-0.5 text-xs text-slate-400">
+                                        Spara för att skriva till molnet och uppdatera QR-koder.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void handleCommit();
+                                    }}
+                                    disabled={isSaving}
+                                    className="min-h-11 rounded-lg bg-emerald-400 px-5 py-2.5 text-sm font-bold text-[#08150f] transition-colors hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {isSaving ? 'Sparar till molnet...' : `Spara ändringar (${changes.length})`}
+                                </button>
+                            </div>
+                        ) : null}
                     </div>
                 ) : activeLine === 'clickitup' ? (
                     <div className="min-h-0 flex-1 space-y-4 p-3 pb-24 sm:p-4 md:p-6 md:pb-6">
@@ -1234,6 +1325,16 @@ export function InventoryManager(_props: InventoryManagerProps) {
                     </div>
                 )}
             </div>
+            {createDialogState ? (
+                <BahamaCreateDialog
+                    initialLocation={createDialogState.initialLocation}
+                    defaultRack={inventoryRoute.rack}
+                    existingIds={bahamaItems.map((item) => item.id)}
+                    grouping={storagePresentation.grouping}
+                    onAdd={handleAddBahamaItem}
+                    onClose={() => setCreateDialogState(null)}
+                />
+            ) : null}
             {moveDialogItem ? (
                 <BahamaMoveDialog
                     grouping={storagePresentation.grouping}

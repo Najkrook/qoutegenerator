@@ -66,10 +66,72 @@ export function serializeBahamaStorageLocation(location: BahamaStorageLocation |
     return location ? formatBahamaStorageLocation(location) : '';
 }
 
-/** Returns a canonical read model without mutating or replacing the persisted raw value. */
 export function normalizeBahamaStorageLocation(value: unknown): string | null {
     const location = parseBahamaStorageLocation(value);
     return location ? formatBahamaStorageLocation(location) : null;
+}
+
+export function getNextBahamaInventoryId(existingIds: string[]): string {
+    const normalizedIds = new Set<string>();
+    let highestNumber = 0;
+
+    existingIds.forEach((rawId) => {
+        const trimmed = rawId.trim();
+        if (!trimmed) {
+            return;
+        }
+        normalizedIds.add(trimmed.toLowerCase());
+        const match = trimmed.match(/^ba-(\d+)$/i);
+        if (match) {
+            const parsed = Number.parseInt(match[1], 10);
+            if (Number.isFinite(parsed) && parsed > highestNumber) {
+                highestNumber = parsed;
+            }
+        }
+    });
+
+    let candidateNumber = highestNumber + 1;
+    while (normalizedIds.has(`ba-${String(candidateNumber).padStart(3, '0')}`)) {
+        candidateNumber += 1;
+    }
+
+    return `BA-${String(candidateNumber).padStart(3, '0')}`;
+}
+
+export function findNextEmptyBahamaStorageSlot(
+    grouping: BahamaStorageGrouping,
+    rackNumber: BahamaRackNumber,
+    afterLocation?: BahamaStorageLocation | null,
+    excludeLocation?: BahamaStorageLocation | null
+): BahamaStorageLocation | null {
+    const rackGroup = grouping.racks.find((candidate) => candidate.rack === rackNumber);
+    if (!rackGroup) {
+        return null;
+    }
+
+    const slots = rackGroup.slots;
+    if (slots.length === 0) {
+        return null;
+    }
+
+    const canonicalExcluded = excludeLocation ? formatBahamaStorageLocation(excludeLocation) : null;
+    let startIndex = 0;
+    if (afterLocation && afterLocation.rack === rackNumber) {
+        const canonicalAfter = formatBahamaStorageLocation(afterLocation);
+        const foundIndex = slots.findIndex((slot) => slot.canonicalLocation === canonicalAfter);
+        if (foundIndex >= 0) {
+            startIndex = (foundIndex + 1) % slots.length;
+        }
+    }
+
+    for (let offset = 0; offset < slots.length; offset += 1) {
+        const candidate = slots[(startIndex + offset) % slots.length];
+        if (candidate.status === 'empty' && candidate.canonicalLocation !== canonicalExcluded) {
+            return candidate.location;
+        }
+    }
+
+    return null;
 }
 
 export function groupBahamaInventoryByStorageLocation(

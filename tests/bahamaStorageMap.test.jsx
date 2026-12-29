@@ -278,4 +278,23 @@ describe('BaHaMa Lagerkarta', () => {
             vi.useRealTimers();
         }
     });
+
+    it('triggers onAddAtSlot with the exact rack, floor and depth when clicking an empty Tom plats', () => {
+        const grouping = groupBahamaInventoryByStorageLocation([]);
+        const onAddAtSlot = vi.fn();
+
+        render(
+            <BahamaRackDetail
+                rack={grouping.racks[1]}
+                selectedItemQrId={null}
+                onSelectItem={() => {}}
+                onAddAtSlot={onAddAtSlot}
+                onOpenRack={() => {}}
+                onBackToMap={() => {}}
+            />
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Tom plats, Våning 4, Bakre' }));
+        expect(onAddAtSlot).toHaveBeenCalledWith({ rack: 2, floor: 4, depth: 'back' });
+    });
 });

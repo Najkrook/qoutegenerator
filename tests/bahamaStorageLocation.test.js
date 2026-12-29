@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+    findNextEmptyBahamaStorageSlot,
     formatBahamaStorageLocation,
+    getNextBahamaInventoryId,
     groupBahamaInventoryByStorageLocation,
     normalizeBahamaStorageLocation,
     parseBahamaStorageLocation,
@@ -145,5 +147,53 @@ describe('BaHaMa Lagerplats', () => {
             .toThrow(/Ogiltig Lagerplats/);
         expect(() => formatBahamaStorageLocation({ rack: 1, floor: 1, depth: 'middle' }))
             .toThrow(/Ogiltig Lagerplats/);
+    });
+
+    it('föreslår nästa lediga BA-XXX lager-ID utan att återanvända gamla luckor', () => {
+        expect(getNextBahamaInventoryId([])).toBe('BA-001');
+        expect(getNextBahamaInventoryId(['BA-001', 'BA-002'])).toBe('BA-003');
+        expect(getNextBahamaInventoryId([' ba-001 ', 'BA-009', 'SPECIAL-42'])).toBe('BA-010');
+        expect(getNextBahamaInventoryId(['BA-999'])).toBe('BA-1000');
+    });
+
+    it('hittar nästa lediga plats i samma grenställ och returnerar null när grenstället är fullt', () => {
+        const occupied = [
+            inventoryItem('qr-1', 'Grenställ 1 våning 5 främre plats'),
+            inventoryItem('qr-2', 'Grenställ 1 våning 5 bakre plats')
+        ];
+        const grouping = groupBahamaInventoryByStorageLocation(occupied);
+
+        expect(findNextEmptyBahamaStorageSlot(grouping, 1)).toEqual({
+            rack: 1,
+            floor: 4,
+            depth: 'front'
+        });
+
+        expect(findNextEmptyBahamaStorageSlot(
+            grouping,
+            1,
+            { rack: 1, floor: 4, depth: 'front' },
+            { rack: 1, floor: 4, depth: 'front' }
+        )).toEqual({
+            rack: 1,
+            floor: 4,
+            depth: 'back'
+        });
+
+        const almostFull = Array.from({ length: 5 }, (_, index) => index + 1)
+            .flatMap((floor) => ['front', 'back'].map((depth) => ({ floor, depth })))
+            .filter(({ floor, depth }) => !(floor === 1 && depth === 'back'))
+            .map(({ floor, depth }, index) => inventoryItem(
+                `qr-full-${index}`,
+                `Grenställ 2 våning ${floor} ${depth === 'front' ? 'främre' : 'bakre'} plats`
+            ));
+        const almostFullGrouping = groupBahamaInventoryByStorageLocation(almostFull);
+
+        expect(findNextEmptyBahamaStorageSlot(
+            almostFullGrouping,
+            2,
+            { rack: 2, floor: 1, depth: 'back' },
+            { rack: 2, floor: 1, depth: 'back' }
+        )).toBeNull();
     });
 });

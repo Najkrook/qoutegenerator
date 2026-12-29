@@ -190,6 +190,7 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
 
         expect(locationOutput.textContent).toBe('/inventory');
         expect(container.textContent).toContain('Lagerkarta');
+        expect(container.textContent).toContain('BaHaMa lagervärde');
 
         await act(async () => {
             listTab.click();
@@ -197,6 +198,9 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
         });
         expect(locationOutput.textContent).toBe('/inventory?view=list');
         expect(container.querySelector('[aria-label="BaHaMa lagerlista"]')).toBeTruthy();
+        const inspectorRail = container.querySelector('[data-testid="bahama-list-inspector-rail"]');
+        expect(inspectorRail?.className).toContain('xl:sticky');
+        expect(inspectorRail?.className).toContain('xl:self-start');
 
         await act(async () => {
             navigateForTest(-1);
@@ -241,7 +245,7 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
         }));
     });
 
-    it('creates a manual BaHaMa V2 row through the inspector', async () => {
+    it('opens the create dialog without leaving the current view and creates a BaHaMa V2 row', async () => {
         const { container, dispatch } = await renderInventoryManager({
             inventoryData: { bahama: [], bahamaV2: [], clickitup: {}, notes: '' },
             cloudInventoryData: { bahama: [], bahamaV2: [], clickitup: {}, notes: '' }
@@ -253,13 +257,21 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
             await Promise.resolve();
         });
 
-        const idInput = container.querySelector('input[placeholder="BA-001"]');
-        const typeInput = container.querySelector('input[placeholder="Pure"]');
-        const form = container.querySelector('form');
+        expect(container.querySelector('[data-testid="inventory-location"]').textContent).toBe('/inventory');
+
+        const dialog = container.querySelector('[role="dialog"]');
+        expect(dialog).toBeTruthy();
+
+        const idInput = dialog.querySelector('input[aria-label="Lager-ID"]');
+        expect(idInput.value).toBe('BA-001');
+
+        const typeGroup = dialog.querySelector('[role="group"][aria-label="Typ"]');
+        const jumbrellaButton = Array.from(typeGroup.querySelectorAll('button')).find((button) => button.textContent === 'Jumbrella');
+        expect(jumbrellaButton.getAttribute('aria-pressed')).toBe('true');
+        const form = dialog.querySelector('form');
 
         await act(async () => {
             setInputValue(idInput, ' BA-002 ');
-            setInputValue(typeInput, ' Parasoll ');
             await Promise.resolve();
         });
 
@@ -273,12 +285,106 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
             payload: expect.objectContaining({
                 bahamaV2: [expect.objectContaining({
                     id: 'BA-002',
-                    type: 'Parasoll',
+                    type: 'Jumbrella',
                     updatedByUid: 'admin-1',
                     updatedByEmail: 'admin@example.com'
                 })]
             })
         }));
+    });
+
+    it('opens the create dialog pre-filled with the clicked empty rack slot and shows a sticky save bar for pending changes', async () => {
+        const { container, dispatch } = await renderInventoryManager({
+            inventoryData: { bahama: [], bahamaV2: [inventoryItem], clickitup: {}, notes: '' },
+            cloudInventoryData: { bahama: [], bahamaV2: [], clickitup: {}, notes: '' }
+        });
+
+        const stickySaveRegion = container.querySelector('[aria-label="Osparade lagerändringar"]');
+        expect(stickySaveRegion).toBeTruthy();
+        expect(stickySaveRegion.textContent).toContain('1 osparad ändring');
+        expect(stickySaveRegion.textContent).toContain('Spara ändringar (1)');
+
+        const rackButton = Array.from(container.querySelectorAll('button')).find((button) => (
+            button.getAttribute('aria-label') === 'Öppna Grenställ 1, 0/10 platser'
+        ));
+        await act(async () => {
+            rackButton.click();
+            await Promise.resolve();
+        });
+
+        const emptySlotButton = Array.from(container.querySelectorAll('button')).find((button) => (
+            button.getAttribute('aria-label') === 'Tom plats, Våning 5, Främre'
+        ));
+        expect(emptySlotButton).toBeTruthy();
+
+        await act(async () => {
+            emptySlotButton.click();
+            await Promise.resolve();
+        });
+
+        const dialog = container.querySelector('[role="dialog"]');
+        expect(dialog).toBeTruthy();
+        expect(dialog.querySelector('input[aria-label="Lager-ID"]').value).toBe('BA-002');
+        expect(dialog.querySelector('select[aria-label="Grenställ"]').value).toBe('1');
+        expect(dialog.querySelector('select[aria-label="Våning"]').value).toBe('5');
+        expect(dialog.querySelector('select[aria-label="Djup"]').value).toBe('front');
+
+        const form = dialog.querySelector('form');
+        dispatch.mockClear();
+        await act(async () => {
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            await Promise.resolve();
+        });
+
+        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'SET_INVENTORY_DATA',
+            payload: expect.objectContaining({
+                bahamaV2: expect.arrayContaining([
+                    expect.objectContaining({
+                        id: 'BA-002',
+                        location: 'Grenställ 1 våning 5 främre plats'
+                    })
+                ])
+            })
+        }));
+    });
+
+    it('jumps to the rack and opens the clicked parasol in the inspector from the valuation table', async () => {
+        const secondItem = {
+            ...inventoryItem,
+            qrId: '22222222-2222-4222-8222-222222222222',
+            id: 'BA-021',
+            type: 'Jumbrella',
+            size: '4x4 Kvadrat',
+            location: 'Grenställ 2 våning 3 främre plats'
+        };
+        const { container } = await renderInventoryManager({
+            inventoryData: { bahama: [], bahamaV2: [inventoryItem, secondItem], clickitup: {}, notes: '' },
+            cloudInventoryData: { bahama: [], bahamaV2: [inventoryItem, secondItem], clickitup: {}, notes: '' }
+        });
+
+        const toggleButton = Array.from(container.querySelectorAll('button')).find((button) => (
+            button.textContent.includes('Visa värdering per parasoll')
+        ));
+        expect(toggleButton).toBeTruthy();
+
+        await act(async () => {
+            toggleButton.click();
+            await Promise.resolve();
+        });
+
+        const jumpButton = Array.from(container.querySelectorAll('button')).find((button) => (
+            button.getAttribute('aria-label') === 'Öppna och redigera BA-021'
+        ));
+        expect(jumpButton).toBeTruthy();
+
+        await act(async () => {
+            jumpButton.click();
+            await Promise.resolve();
+        });
+
+        expect(container.querySelector('[data-testid="inventory-location"]').textContent).toBe('/inventory?view=rack&rack=2');
+        expect(container.querySelector('input[aria-label="Lager-ID"]').value).toBe('BA-021');
     });
 
     it('switches between BaHaMa and ClickitUp without changing ClickitUp grid flow', async () => {

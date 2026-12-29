@@ -5,6 +5,7 @@ import {
     IconArrowsMove,
     IconChevronRight,
     IconPackage,
+    IconPlus,
     IconStack2
 } from '@tabler/icons-react';
 import type {
@@ -193,6 +194,7 @@ function StorageSlotButton({
     slot,
     selected,
     onSelectItem,
+    onAddAtSlot,
     draggingItemQrId,
     focusRequest,
     onDragEndItem,
@@ -203,6 +205,7 @@ function StorageSlotButton({
     slot: BahamaStorageSlot;
     selected: boolean;
     onSelectItem: (item: BahamaInventoryV2Item) => void;
+    onAddAtSlot?: (location: BahamaStorageLocation) => void;
 } & BahamaStorageMoveProps) {
     const depthLabel = slot.location.depth === 'front' ? 'Främre' : 'Bakre';
     const itemButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -228,23 +231,55 @@ function StorageSlotButton({
     }
 
     if (!slot.item) {
+        const emptyClasses = `flex min-h-20 w-full items-center justify-center gap-2 rounded-lg border border-dashed bg-black/10 px-3 text-sm transition ${
+            draggingItemQrId
+                ? 'border-[#e8d5b5]/70 text-[#e8d5b5]'
+                : onAddAtSlot
+                    ? 'cursor-pointer border-white/20 text-slate-400 outline-none hover:border-[#e8d5b5]/60 hover:bg-white/[0.04] hover:text-[#f0dfc2] focus-visible:ring-2 focus-visible:ring-[#f0dfc2]'
+                    : 'border-white/20 text-slate-500'
+        }`;
+        const dragProps = {
+            'data-storage-drop-target': slot.canonicalLocation,
+            onDragOver: (event: React.DragEvent<HTMLElement>) => {
+                if (draggingItemQrId && onDropItem) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                }
+            },
+            onDrop: (event: React.DragEvent<HTMLElement>) => {
+                event.preventDefault();
+                if (draggingItemQrId && onDropItem) {
+                    onDropItem(draggingItemQrId, slot.location);
+                }
+            }
+        };
+
+        if (onAddAtSlot) {
+            return (
+                <button
+                    type="button"
+                    aria-label={`Tom plats, Våning ${slot.location.floor}, ${depthLabel}`}
+                    onClick={() => onAddAtSlot(slot.location)}
+                    className={emptyClasses}
+                    {...dragProps}
+                >
+                    {draggingItemQrId ? (
+                        'Släpp här'
+                    ) : (
+                        <>
+                            <IconPlus size={16} aria-hidden="true" />
+                            <span>Tom plats</span>
+                        </>
+                    )}
+                </button>
+            );
+        }
+
         return (
             <div
                 aria-label={`Tom plats, Våning ${slot.location.floor}, ${depthLabel}`}
-                data-storage-drop-target={slot.canonicalLocation}
-                onDragOver={(event) => {
-                    if (draggingItemQrId && onDropItem) {
-                        event.preventDefault();
-                        event.dataTransfer.dropEffect = 'move';
-                    }
-                }}
-                onDrop={(event) => {
-                    event.preventDefault();
-                    if (draggingItemQrId && onDropItem) {
-                        onDropItem(draggingItemQrId, slot.location);
-                    }
-                }}
-                className={`flex min-h-20 items-center justify-center rounded-lg border border-dashed bg-black/10 text-sm transition ${draggingItemQrId ? 'border-[#e8d5b5]/70 text-[#e8d5b5]' : 'border-white/20 text-slate-500'}`}
+                className={emptyClasses}
+                {...dragProps}
             >
                 {draggingItemQrId ? 'Släpp här' : 'Tom plats'}
             </div>
@@ -305,6 +340,7 @@ export function BahamaRackDetail({
     rack,
     selectedItemQrId,
     onSelectItem,
+    onAddAtSlot,
     onOpenRack,
     onBackToMap,
     draggingItemQrId,
@@ -317,6 +353,7 @@ export function BahamaRackDetail({
     rack: BahamaStorageRackGroup;
     selectedItemQrId: string | null;
     onSelectItem: (item: BahamaInventoryV2Item) => void;
+    onAddAtSlot?: (location: BahamaStorageLocation) => void;
     onOpenRack: (rack: BahamaRackNumber) => void;
     onBackToMap: () => void;
 } & BahamaStorageMoveProps) {
@@ -403,6 +440,7 @@ export function BahamaRackDetail({
                                         slot={slot}
                                         selected={slot.item?.qrId === selectedItemQrId}
                                         onSelectItem={onSelectItem}
+                                        onAddAtSlot={onAddAtSlot}
                                         draggingItemQrId={draggingItemQrId}
                                         focusRequest={focusRequest}
                                         onDragEndItem={onDragEndItem}

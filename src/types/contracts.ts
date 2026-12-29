@@ -1442,6 +1442,8 @@ export interface InventoryItemModalProps {
     item: BahamaInventoryV2Item | null;
     mode: 'view' | 'create' | 'edit';
     existingIds: string[];
+    grouping?: import('../services/bahamaStorageLocation').BahamaStorageGrouping;
+    defaultRack?: import('../services/bahamaStorageLocation').BahamaRackNumber;
     onSave: (item: BahamaInventoryV2Item, previousId: string | null) => void;
     onDelete: (item: BahamaInventoryV2Item) => void;
     onCancel: () => void;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+    BAHAMA_FRAME_OPTIONS,
+    BAHAMA_HEAT_OPTIONS,
     BAHAMA_LOCATION_OPTION_GROUPS,
     BAHAMA_LOCATION_OPTIONS,
     BAHAMA_TEXTILE_OPTION_GROUPS,
@@ -25,35 +27,46 @@ describe('inventoryOptions', () => {
         ]);
     });
 
-    it('offers BaHaMa storage locations as rack and floor combinations', () => {
-        expect(BAHAMA_LOCATION_OPTIONS).toHaveLength(42);
-        expect(BAHAMA_LOCATION_OPTIONS).toContain('Grenställ 1 våning 1');
-        expect(BAHAMA_LOCATION_OPTIONS).toContain('Grenställ 3 våning 5');
-        expect(BAHAMA_LOCATION_OPTIONS).toContain('Grenställ 6 våning 7');
-        expect(BAHAMA_LOCATION_OPTIONS).not.toContain('Grenställ 7 våning 1');
-        expect(BAHAMA_LOCATION_OPTIONS).not.toContain('Grenställ 1 våning 8');
+    it('offers BaHaMa storage locations as canonical rack, floor and depth combinations', () => {
+        expect(BAHAMA_LOCATION_OPTIONS).toHaveLength(40);
+        expect(BAHAMA_LOCATION_OPTIONS).toContain('Grenställ 1 våning 1 främre plats');
+        expect(BAHAMA_LOCATION_OPTIONS).toContain('Grenställ 3 våning 5 bakre plats');
+        expect(BAHAMA_LOCATION_OPTIONS).toContain('Grenställ 4 våning 1 bakre plats');
+        expect(BAHAMA_LOCATION_OPTIONS).not.toContain('Grenställ 5 våning 1 främre plats');
+        expect(BAHAMA_LOCATION_OPTIONS).not.toContain('Grenställ 1 våning 6 främre plats');
     });
 
     it('groups BaHaMa storage locations by rack', () => {
-        expect(BAHAMA_LOCATION_OPTION_GROUPS).toHaveLength(6);
+        expect(BAHAMA_LOCATION_OPTION_GROUPS).toHaveLength(4);
         expect(BAHAMA_LOCATION_OPTION_GROUPS[2]).toEqual({
             label: 'Grenställ 3',
             options: [
-                'Grenställ 3 våning 1',
-                'Grenställ 3 våning 2',
-                'Grenställ 3 våning 3',
-                'Grenställ 3 våning 4',
-                'Grenställ 3 våning 5',
-                'Grenställ 3 våning 6',
-                'Grenställ 3 våning 7'
+                'Grenställ 3 våning 5 främre plats',
+                'Grenställ 3 våning 5 bakre plats',
+                'Grenställ 3 våning 4 främre plats',
+                'Grenställ 3 våning 4 bakre plats',
+                'Grenställ 3 våning 3 främre plats',
+                'Grenställ 3 våning 3 bakre plats',
+                'Grenställ 3 våning 2 främre plats',
+                'Grenställ 3 våning 2 bakre plats',
+                'Grenställ 3 våning 1 främre plats',
+                'Grenställ 3 våning 1 bakre plats'
             ]
         });
-        expect(formatBahamaLocationOptionLabel('Grenställ 3 våning 5')).toBe('Våning 5');
+        expect(formatBahamaLocationOptionLabel('Grenställ 3 våning 5 främre plats')).toBe('Våning 5 · Främre');
     });
 
     it('includes textile options extracted from Betex 05 and Akryl color charts', () => {
         expect(BAHAMA_TEXTILE_OPTIONS).toContain('9947 - mushroom');
         expect(BAHAMA_TEXTILE_OPTIONS).toContain('2821 - Silver');
+    });
+
+    it('includes Oak, Rust and Concrete alongside 7016 and 9016 for BaHaMa frame options', () => {
+        expect(BAHAMA_FRAME_OPTIONS).toEqual(['7016', '9016', 'Oak', 'Rust', 'Concrete']);
+    });
+
+    it('includes Premod alongside Heaters and Ingen for BaHaMa heating options', () => {
+        expect(BAHAMA_HEAT_OPTIONS).toEqual(['Heaters', 'Premod', 'Ingen']);
     });
 
     it('groups textile options by color chart', () => {

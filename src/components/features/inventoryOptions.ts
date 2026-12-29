@@ -1,4 +1,11 @@
 import { catalogData } from '../../data/catalog';
+import {
+    formatBahamaStorageLocation,
+    parseBahamaStorageLocation,
+    type BahamaFloorNumber,
+    type BahamaRackNumber,
+    type BahamaStorageDepth
+} from '../../services/bahamaStorageLocation';
 
 export interface InventoryOptionGroup {
     label: string;
@@ -6,30 +13,31 @@ export interface InventoryOptionGroup {
 }
 
 export const BAHAMA_TYPE_OPTIONS = ['Pure', 'Jumbrella', 'XL'];
-export const BAHAMA_FRAME_OPTIONS = ['7016', '9016'];
+export const BAHAMA_FRAME_OPTIONS = ['7016', '9016', 'Oak', 'Rust', 'Concrete'];
 export const BAHAMA_FOOT_OPTIONS = ['Tipping', '0451', 'Ingen'];
 export const BAHAMA_LIGHTING_OPTIONS = ['Classic', 'Magic', 'Ingen'];
-export const BAHAMA_HEAT_OPTIONS = ['Heaters', 'Ingen'];
+export const BAHAMA_HEAT_OPTIONS = ['Heaters', 'Premod', 'Ingen'];
 
-export const BAHAMA_LOCATION_OPTION_GROUPS: InventoryOptionGroup[] = Array.from(
-    { length: 6 },
-    (_, rackIndex) => {
-        const rack = rackIndex + 1;
-        return {
-            label: `Grenställ ${rack}`,
-            options: Array.from({ length: 7 }, (_, floorIndex) => `Grenställ ${rack} våning ${floorIndex + 1}`)
-        };
-    }
-);
+const BAHAMA_RACK_NUMBERS: BahamaRackNumber[] = [1, 2, 3, 4];
+const BAHAMA_FLOOR_NUMBERS: BahamaFloorNumber[] = [5, 4, 3, 2, 1];
+const BAHAMA_DEPTHS: BahamaStorageDepth[] = ['front', 'back'];
+
+export const BAHAMA_LOCATION_OPTION_GROUPS: InventoryOptionGroup[] = BAHAMA_RACK_NUMBERS.map((rack) => ({
+    label: `Grenställ ${rack}`,
+    options: BAHAMA_FLOOR_NUMBERS.flatMap((floor) => (
+        BAHAMA_DEPTHS.map((depth) => formatBahamaStorageLocation({ rack, floor, depth }))
+    ))
+}));
 
 export const BAHAMA_LOCATION_OPTIONS = BAHAMA_LOCATION_OPTION_GROUPS.flatMap((group) => group.options);
 
 export function formatBahamaLocationOptionLabel(location: string): string {
-    const match = location.match(/^Grenställ \d+ (våning \d+)$/i);
-    if (!match) {
+    const parsed = parseBahamaStorageLocation(location);
+    if (!parsed) {
         return location;
     }
-    return match[1].charAt(0).toUpperCase() + match[1].slice(1);
+    const depthLabel = parsed.depth === 'front' ? 'Främre' : 'Bakre';
+    return `Våning ${parsed.floor} · ${depthLabel}`;
 }
 
 export const BAHAMA_BETEX_TEXTILE_OPTIONS = [

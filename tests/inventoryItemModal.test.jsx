@@ -13,6 +13,7 @@ const notificationMocks = vi.hoisted(() => ({
 vi.mock('../src/services/notificationService', () => notificationMocks);
 
 import { InventoryItemModal } from '../src/components/features/InventoryItemModal';
+import { groupBahamaInventoryByStorageLocation } from '../src/services/bahamaStorageLocation';
 
 const mountedRoots = [];
 
@@ -49,7 +50,13 @@ function setInputValue(input, value) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-async function openOptionsForInput(container, input) {
+function setSelectValue(select, value) {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+    setter.call(select, value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+async function openOptionsForInput(input) {
     await act(async () => {
         input.focus();
         input.dispatchEvent(new Event('focus', { bubbles: true }));
@@ -59,7 +66,7 @@ async function openOptionsForInput(container, input) {
     return Array.from(input.parentElement.querySelectorAll('[role="option"]')).map((option) => option.textContent);
 }
 
-async function openPopupRowsForInput(container, input) {
+async function openPopupRowsForInput(input) {
     await act(async () => {
         input.focus();
         input.dispatchEvent(new Event('focus', { bubbles: true }));
@@ -67,6 +74,11 @@ async function openPopupRowsForInput(container, input) {
     });
 
     return Array.from(input.parentElement.querySelectorAll('[role="listbox"] > *')).map((row) => row.textContent);
+}
+
+function findGroupButton(container, groupLabel, buttonText) {
+    const group = container.querySelector(`[role="group"][aria-label="${groupLabel}"]`);
+    return Array.from(group.querySelectorAll('button')).find((button) => button.textContent === buttonText);
 }
 
 afterEach(() => {
@@ -97,9 +109,10 @@ describe('InventoryItemModal', () => {
         expect(onSave).not.toHaveBeenCalled();
     });
 
-    it('trims and saves BaHaMa V2 inventory fields', async () => {
+    it('trims and saves BaHaMa V2 inventory fields including custom legacy location text', async () => {
         const { container, onSave } = await renderModal({
             item: {
+                qrId: '11111111-1111-4111-8111-111111111111',
                 id: ' BA-001 ',
                 type: ' Parasoll ',
                 size: ' 4x4 ',
@@ -129,18 +142,19 @@ describe('InventoryItemModal', () => {
         });
 
         expect(onSave).toHaveBeenCalledWith({
+            qrId: '11111111-1111-4111-8111-111111111111',
             id: 'BA-001',
             type: 'Parasoll',
             size: '4x4',
             status: 'reserved',
             location: 'Grenställ 3',
-                properties: {
-                    stativ: 'RAL 7016',
-                    textil: '9947 - mushroom',
-                    fot: 'Tipping',
-                    belysning: 'Classic',
-                    varme: 'Heaters'
-                },
+            properties: {
+                stativ: 'RAL 7016',
+                textil: '9947 - mushroom',
+                fot: 'Tipping',
+                belysning: 'Classic',
+                varme: 'Heaters'
+            },
             comment: 'Reserverad',
             createdAt: '2026-06-01T10:00:00.000Z',
             updatedAt: '2026-06-01T10:00:00.000Z',
@@ -152,6 +166,7 @@ describe('InventoryItemModal', () => {
     it('validates that lager-ID is unique', async () => {
         const { container, onSave } = await renderModal({
             item: {
+                qrId: '11111111-1111-4111-8111-111111111111',
                 id: 'BA-001',
                 type: '',
                 size: '',
@@ -167,7 +182,7 @@ describe('InventoryItemModal', () => {
             mode: 'edit',
             existingIds: ['BA-001', 'BA-002']
         });
-        const idInput = container.querySelector('input[type="text"]');
+        const idInput = container.querySelector('input[aria-label="Lager-ID"]');
         const form = container.querySelector('form');
 
         await act(async () => {
@@ -184,32 +199,33 @@ describe('InventoryItemModal', () => {
         expect(onSave).not.toHaveBeenCalled();
     });
 
-    it('offers presets while still accepting free text values', async () => {
+    it('offers 1-click quick-select pills and free-text fallback alongside grouped textile presets', async () => {
         const { container, onSave } = await renderModal();
-        const idInput = container.querySelector('input[placeholder="BA-001"]');
-        const typeInput = container.querySelector('input[placeholder="Pure"]');
-        const locationInput = container.querySelector('input[placeholder="Grenställ 3 våning 5"]');
-        const textileInput = container.querySelector('input[placeholder="9947 - mushroom"]');
+        const idInput = container.querySelector('input[aria-label="Lager-ID"]');
+        const textileInput = container.querySelector('input[aria-label="Textil"]');
         const form = container.querySelector('form');
 
-        expect(await openOptionsForInput(container, typeInput)).toEqual(['Pure', 'Jumbrella', 'XL']);
-        expect(await openPopupRowsForInput(container, locationInput)).toEqual(expect.arrayContaining([
-            '--- GRENSTÄLL 1 ---',
-            'Våning 1',
-            '--- GRENSTÄLL 6 ---',
-            'Våning 7'
-        ]));
-        expect(await openOptionsForInput(container, textileInput)).toContain('9947 - mushroom');
-        expect(await openOptionsForInput(container, textileInput)).toContain('2821 - Silver');
-        expect(await openPopupRowsForInput(container, textileInput)).toEqual(expect.arrayContaining([
+        expect(findGroupButton(container, 'Typ', 'Pure')).toBeTruthy();
+        expect(findGroupButton(container, 'Typ', 'Jumbrella')).toBeTruthy();
+        expect(findGroupButton(container, 'Typ', 'XL')).toBeTruthy();
+        expect(await openOptionsForInput(textileInput)).toContain('9947 - mushroom');
+        expect(await openOptionsForInput(textileInput)).toContain('2821 - Silver');
+        expect(await openPopupRowsForInput(textileInput)).toEqual(expect.arrayContaining([
             '--- BETEX 05 ---',
             '--- AKRYL ---'
         ]));
 
         await act(async () => {
             setInputValue(idInput, 'BA-FRI');
-            setInputValue(typeInput, 'Specialmodell');
+            findGroupButton(container, 'Typ', 'Annan…').click();
+            findGroupButton(container, 'Stativ', '7016').click();
             setInputValue(textileInput, 'Custom textil');
+            await Promise.resolve();
+        });
+
+        const customTypeInput = container.querySelector('input[aria-label="Typ (eget värde)"]');
+        await act(async () => {
+            setInputValue(customTypeInput, 'Specialmodell');
             await Promise.resolve();
         });
 
@@ -222,29 +238,31 @@ describe('InventoryItemModal', () => {
             id: 'BA-FRI',
             type: 'Specialmodell',
             properties: expect.objectContaining({
+                stativ: '7016',
                 textil: 'Custom textil'
             })
         }), null);
     });
 
-    it('saves the full storage location when a grouped floor preset is selected', async () => {
+    it('saves canonical rack locations and custom free-text locations from the structured picker', async () => {
         const { container, onSave } = await renderModal();
-        const idInput = container.querySelector('input[placeholder="BA-001"]');
-        const locationInput = container.querySelector('input[placeholder="Grenställ 3 våning 5"]');
+        const idInput = container.querySelector('input[aria-label="Lager-ID"]');
         const form = container.querySelector('form');
 
         await act(async () => {
             setInputValue(idInput, 'BA-003');
-            setInputValue(locationInput, 'Grenställ 3');
+            findGroupButton(container, 'Typ av lagerplats', 'Grenställ').click();
             await Promise.resolve();
         });
 
-        await openOptionsForInput(container, locationInput);
-        const floorOption = Array.from(locationInput.parentElement.querySelectorAll('[role="option"]'))
-            .find((option) => option.textContent === 'Våning 5');
+        const rackSelect = container.querySelector('select[aria-label="Grenställ"]');
+        const floorSelect = container.querySelector('select[aria-label="Våning"]');
+        const depthSelect = container.querySelector('select[aria-label="Djup"]');
 
         await act(async () => {
-            floorOption.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+            setSelectValue(rackSelect, '3');
+            setSelectValue(floorSelect, '4');
+            setSelectValue(depthSelect, 'back');
             await Promise.resolve();
         });
 
@@ -255,13 +273,83 @@ describe('InventoryItemModal', () => {
 
         expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
             id: 'BA-003',
-            location: 'Grenställ 3 våning 5'
+            location: 'Grenställ 3 våning 4 bakre plats'
         }), null);
+
+        await act(async () => {
+            findGroupButton(container, 'Typ av lagerplats', 'Annan plats').click();
+            await Promise.resolve();
+        });
+
+        const customLocationInput = container.querySelector('input[aria-label="Annan lagerplats"]');
+        await act(async () => {
+            setInputValue(customLocationInput, 'Utställning');
+            await Promise.resolve();
+        });
+
+        await act(async () => {
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            await Promise.resolve();
+        });
+
+        expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({
+            id: 'BA-003',
+            location: 'Utställning'
+        }), null);
+    });
+
+    it('blocks saving onto an already occupied storage slot', async () => {
+        const existingItem = {
+            qrId: '22222222-2222-4222-8222-222222222222',
+            id: 'BA-001',
+            type: 'Jumbrella',
+            size: '4x4',
+            status: 'available',
+            location: 'Grenställ 1 våning 5 främre plats',
+            properties: { stativ: '7016', textil: '', fot: '', belysning: '', varme: '' },
+            comment: '',
+            createdAt: '2026-06-01T10:00:00.000Z',
+            updatedAt: '2026-06-01T10:00:00.000Z',
+            updatedByUid: '',
+            updatedByEmail: ''
+        };
+        const grouping = groupBahamaInventoryByStorageLocation([existingItem]);
+        const { container, onSave } = await renderModal({
+            grouping,
+            existingIds: ['BA-001']
+        });
+        const idInput = container.querySelector('input[aria-label="Lager-ID"]');
+        const form = container.querySelector('form');
+
+        await act(async () => {
+            setInputValue(idInput, 'BA-002');
+            findGroupButton(container, 'Typ av lagerplats', 'Grenställ').click();
+            await Promise.resolve();
+        });
+
+        const floorSelect = container.querySelector('select[aria-label="Våning"]');
+        const depthSelect = container.querySelector('select[aria-label="Djup"]');
+        await act(async () => {
+            setSelectValue(floorSelect, '5');
+            setSelectValue(depthSelect, 'front');
+            await Promise.resolve();
+        });
+
+        expect(container.textContent).toContain('Upptagen av BA-001');
+
+        await act(async () => {
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            await Promise.resolve();
+        });
+
+        expect(notificationMocks.notifyError).toHaveBeenCalledWith('Platsen används redan av BA-001. Välj en ledig plats.');
+        expect(onSave).not.toHaveBeenCalled();
     });
 
     it('updates size presets from the selected parasol type without clearing the current size', async () => {
         const { container } = await renderModal({
             item: {
+                qrId: '11111111-1111-4111-8111-111111111111',
                 id: 'BA-001',
                 type: 'Pure',
                 size: 'Fri storlek',
@@ -276,25 +364,24 @@ describe('InventoryItemModal', () => {
             },
             mode: 'edit'
         });
-        const typeInput = container.querySelector('input[placeholder="Pure"]');
-        const sizeInput = container.querySelector('input[placeholder="4x4"]');
+        const sizeInput = container.querySelector('input[aria-label="Storlek"]');
 
         expect(sizeInput.value).toBe('Fri storlek');
-        expect(await openOptionsForInput(container, sizeInput)).toContain('2x2');
-        expect(await openOptionsForInput(container, sizeInput)).not.toContain('7x7 Kvadrat');
-        expect(await openPopupRowsForInput(container, sizeInput)).toEqual(expect.arrayContaining([
+        expect(await openOptionsForInput(sizeInput)).toContain('2x2');
+        expect(await openOptionsForInput(sizeInput)).not.toContain('7x7 Kvadrat');
+        expect(await openPopupRowsForInput(sizeInput)).toEqual(expect.arrayContaining([
             '--- KVADRAT ---',
             '--- RUNDA ---',
             '--- REKTANGEL ---'
         ]));
 
         await act(async () => {
-            setInputValue(typeInput, 'XL');
+            findGroupButton(container, 'Typ', 'XL').click();
             await Promise.resolve();
         });
 
         expect(sizeInput.value).toBe('Fri storlek');
-        expect(await openOptionsForInput(container, sizeInput)).toContain('7x7 Kvadrat');
-        expect(await openOptionsForInput(container, sizeInput)).not.toContain('2x2');
+        expect(await openOptionsForInput(sizeInput)).toContain('7x7 Kvadrat');
+        expect(await openOptionsForInput(sizeInput)).not.toContain('2x2');
     });
 });
