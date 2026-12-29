@@ -220,4 +220,28 @@ describe('BaHaMa inventory valuation', () => {
         expect(valuation.used.total.retailEur).toBe(4150);
         expect(valuation.soldCount).toBe(1);
     });
+
+    it('prices BaHaMa One parasols case-insensitively with catalog base and RGBW lighting prices', () => {
+        const oneSquare = makeParasol({
+            qrId: '7',
+            id: 'BA-015',
+            type: 'ONE',
+            size: '4x4 Kvadrat',
+            properties: { stativ: '7016', textil: '9947 - mushroom', fot: '', belysning: '', varme: '' }
+        });
+        const oneWithMagic = makeParasol({
+            qrId: '8',
+            id: 'BA-016',
+            type: 'One',
+            size: '5* Runda',
+            properties: { stativ: '7016', textil: '9947 - mushroom', fot: '', belysning: 'Magic', varme: '' }
+        });
+
+        const valuation = calculateBahamaInventoryValue([oneSquare, oneWithMagic], { marginPct: 40, exchangeRate: 10 });
+
+        expect(valuation.active.total.qty).toBe(2);
+        expect(valuation.active.byModel.One.qty).toBe(2);
+        expect(valuation.active.byModel.One.retailEur).toBeCloseTo(5277.31 + 6176.47 + 1760, 2);
+        expect(valuation.active.byModel.One.costSek).toBeCloseTo((5277.31 + 6176.47 + 1760) * 10 * 0.6, 2);
+    });
 });

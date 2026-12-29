@@ -12,7 +12,7 @@ export interface InventoryOptionGroup {
     options: string[];
 }
 
-export const BAHAMA_TYPE_OPTIONS = ['Pure', 'Jumbrella', 'XL'];
+export const BAHAMA_TYPE_OPTIONS = ['Pure', 'Jumbrella', 'XL', 'One'];
 export const BAHAMA_FRAME_OPTIONS = ['7016', '9016', 'Oak', 'Rust', 'Concrete'];
 export const BAHAMA_FOOT_OPTIONS = ['Tipping', '0451', 'Ingen'];
 export const BAHAMA_LIGHTING_OPTIONS = ['Classic', 'Magic', 'Ingen'];
@@ -115,6 +115,9 @@ function getBahamaModelKey(typeValue: string): string {
     }
     if (normalized === 'jumbrella') {
         return 'Jumbrella';
+    }
+    if (normalized === 'one' || normalized === 'bahama one') {
+        return 'One';
     }
     return '';
 }

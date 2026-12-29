@@ -225,8 +225,10 @@ function QuickSelectField({
     const styles = SURFACE_CLASSES[surface];
     const [customOpen, setCustomOpen] = useState(false);
     const customInputRef = useRef<HTMLInputElement | null>(null);
-    const isPresetValue = options.includes(value);
-    const isCustomValue = value.trim().length > 0 && !isPresetValue;
+    const normalizedValue = value.trim().toLowerCase();
+    const matchedPreset = options.find((option) => option.toLowerCase() === normalizedValue) || null;
+    const isPresetValue = matchedPreset !== null;
+    const isCustomValue = normalizedValue.length > 0 && !isPresetValue;
     const showCustomInput = !disabled && (customOpen || isCustomValue);
 
     useEffect(() => {
@@ -238,7 +240,7 @@ function QuickSelectField({
     const handlePresetClick = (option: string) => {
         if (disabled) return;
         setCustomOpen(false);
-        onValueChange(value === option ? '' : option);
+        onValueChange(matchedPreset === option ? '' : option);
     };
 
     const handleCustomToggle = () => {
@@ -260,7 +262,7 @@ function QuickSelectField({
         <div className="space-y-2">
             <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
                 {options.map((option) => {
-                    const selected = value === option;
+                    const selected = matchedPreset === option;
                     return (
                         <button
                             key={option}

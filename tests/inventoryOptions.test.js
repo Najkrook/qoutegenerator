@@ -6,16 +6,20 @@ import {
     BAHAMA_LOCATION_OPTIONS,
     BAHAMA_TEXTILE_OPTION_GROUPS,
     BAHAMA_TEXTILE_OPTIONS,
+    BAHAMA_TYPE_OPTIONS,
     formatBahamaLocationOptionLabel,
     getBahamaGroupedSizeOptions,
     getBahamaSizeOptions
 } from '../src/components/features/inventoryOptions';
 
 describe('inventoryOptions', () => {
-    it('reads BaHaMa size options from the catalog models', () => {
+    it('reads BaHaMa size options from the catalog models including One', () => {
+        expect(BAHAMA_TYPE_OPTIONS).toEqual(['Pure', 'Jumbrella', 'XL', 'One']);
         expect(getBahamaSizeOptions('Pure')).toContain('2x2');
         expect(getBahamaSizeOptions('Jumbrella')).toContain('4x4 Kvadrat');
         expect(getBahamaSizeOptions('XL')).toContain('7x7 Kvadrat');
+        expect(getBahamaSizeOptions('One')).toContain('4x4 Kvadrat');
+        expect(getBahamaSizeOptions('ONE')).toContain('5* Runda');
         expect(getBahamaSizeOptions('Specialmodell')).toEqual([]);
     });
 

@@ -218,5 +218,6 @@ describe('BahamaInventoryValueDashboard', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Öppna och redigera BA-002' }));
         expect(onSelectItem).toHaveBeenCalledTimes(1);
         expect(onSelectItem).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222');
+        expect(screen.getByRole('region', { name: 'BaHaMa lagervärde' }).textContent).toContain('One');
     });
 });

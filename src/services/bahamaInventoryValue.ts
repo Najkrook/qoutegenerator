@@ -2,7 +2,7 @@ import { getBuilderCatalogLine } from '../data/catalogLookup';
 import type { BahamaInventoryStatus, BahamaInventoryV2Item } from '../types/contracts';
 import { clampMarginPct, DEFAULT_QUOTE_MARGINS_BY_LINE } from './marginSettingsService';
 
-export type BahamaCatalogModelKey = 'Jumbrella' | 'Pure' | 'Jumbrella XL';
+export type BahamaCatalogModelKey = 'Jumbrella' | 'Pure' | 'Jumbrella XL' | 'One';
 
 export const DEFAULT_BAHAMA_EXCHANGE_RATE = 12.2;
 
@@ -122,6 +122,9 @@ export function resolveBahamaCatalogModel(typeValue: string): BahamaCatalogModel
     if (normalized === 'xl' || normalized === 'jumbrella xl') {
         return 'Jumbrella XL';
     }
+    if (normalized === 'one' || normalized === 'bahama one') {
+        return 'One';
+    }
     return null;
 }
 
@@ -206,6 +209,18 @@ function buildModelPricingTable(modelKey: BahamaCatalogModelKey): BahamaModelPri
         };
     }
 
+    if (modelKey === 'One') {
+        return {
+            sizePrices,
+            textilePrices,
+            classicLightEur: addons.get('one_led_spotlight') ?? 0,
+            magicLightEur: addons.get('one_led_strips_8_comfort') ?? 0,
+            heatersEur: 0,
+            premodEur: 0,
+            fancyFrameEur: 0
+        };
+    }
+
     return {
         sizePrices,
         textilePrices,
@@ -220,7 +235,8 @@ function buildModelPricingTable(modelKey: BahamaCatalogModelKey): BahamaModelPri
 const CATALOG_PRICING: BahamaCatalogPricing = {
     Jumbrella: buildModelPricingTable('Jumbrella'),
     Pure: buildModelPricingTable('Pure'),
-    'Jumbrella XL': buildModelPricingTable('Jumbrella XL')
+    'Jumbrella XL': buildModelPricingTable('Jumbrella XL'),
+    One: buildModelPricingTable('One')
 };
 
 function createEmptyBucket(): BahamaValueBucket {
@@ -442,7 +458,8 @@ export function calculateBahamaInventoryValue(
     const byModel: Record<BahamaCatalogModelKey, BahamaValueBucket> = {
         Jumbrella: createEmptyBucket(),
         Pure: createEmptyBucket(),
-        'Jumbrella XL': createEmptyBucket()
+        'Jumbrella XL': createEmptyBucket(),
+        One: createEmptyBucket()
     };
     const activeRows: BahamaParasolValuationRow[] = [];
     const activeUnpriced: BahamaParasolValuationRow[] = [];

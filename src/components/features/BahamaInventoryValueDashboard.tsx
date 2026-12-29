@@ -134,7 +134,8 @@ export function BahamaInventoryValueDashboard({
     const modelBreakdown: Array<{ key: BahamaCatalogModelKey; label: string; accentClass: string }> = [
         { key: 'Jumbrella', label: 'Jumbrella', accentClass: 'bg-amber-300' },
         { key: 'Pure', label: 'Pure', accentClass: 'bg-emerald-400' },
-        { key: 'Jumbrella XL', label: 'Jumbrella XL', accentClass: 'bg-sky-400' }
+        { key: 'Jumbrella XL', label: 'Jumbrella XL', accentClass: 'bg-sky-400' },
+        { key: 'One', label: 'One', accentClass: 'bg-violet-400' }
     ];
 
     return (
@@ -190,7 +191,7 @@ export function BahamaInventoryValueDashboard({
                     <span className="tabular-nums">{formatEur(currentValuation.active.total.retailEur)} listpris</span>
                 </div>
 
-                <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {modelBreakdown.map(({ key, label, accentClass }) => {
                         const bucket = currentValuation.active.byModel[key];
                         return (
