@@ -244,4 +244,47 @@ describe('BaHaMa inventory valuation', () => {
         expect(valuation.active.byModel.One.retailEur).toBeCloseTo(5277.31 + 6176.47 + 1760, 2);
         expect(valuation.active.byModel.One.costSek).toBeCloseTo((5277.31 + 6176.47 + 1760) * 10 * 0.6, 2);
     });
+
+    it('uses manualValueSek directly in SEK without margin deduction for odd models and used parasols', () => {
+        const oddOutside = makeParasol({
+            qrId: '9',
+            id: 'BA-021',
+            type: 'outSide',
+            size: '4x4',
+            status: 'available',
+            manualValueSek: 25000
+        });
+        const usedManual = makeParasol({
+            qrId: '10',
+            id: 'BA-014',
+            type: 'Jumbrella',
+            size: '4x2 Rektangel',
+            status: 'used',
+            manualValueSek: 8000
+        });
+        const zeroValue = makeParasol({
+            qrId: '11',
+            id: 'BA-099',
+            type: 'Pure',
+            size: '2x2',
+            status: 'available',
+            manualValueSek: 0
+        });
+
+        const valuation = calculateBahamaInventoryValue([oddOutside, usedManual, zeroValue], {
+            marginPct: 40,
+            exchangeRate: 12.2
+        });
+
+        expect(valuation.active.unpricedItems).toHaveLength(0);
+        expect(valuation.active.total.qty).toBe(2);
+        expect(valuation.active.total.costSek).toBe(25000);
+        expect(valuation.active.manualValueCount).toBe(2);
+        expect(valuation.active.rows[0].isManualValue).toBe(true);
+        expect(valuation.active.rows[0].manualValueSek).toBe(25000);
+
+        expect(valuation.used.total.qty).toBe(1);
+        expect(valuation.used.total.costSek).toBe(8000);
+        expect(valuation.used.manualValueCount).toBe(1);
+    });
 });

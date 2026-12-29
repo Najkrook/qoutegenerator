@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { IconAlertTriangle, IconCheck, IconMapPin } from '@tabler/icons-react';
 import { createBahamaQrId } from '../../services/bahamaQrService';
+import { normalizeManualValueSek } from '../../views/inventoryData';
 import {
     findNextEmptyBahamaStorageSlot,
     formatBahamaStorageLocation,
@@ -120,8 +121,10 @@ export function createBlankBahamaItem(overrides: Partial<BahamaInventoryV2Item> 
 }
 
 export function trimBahamaItem(item: BahamaInventoryV2Item): BahamaInventoryV2Item {
+    const manualValueSek = normalizeManualValueSek(item.manualValueSek);
+    const { manualValueSek: _ignoredManualValue, ...rest } = item;
     return {
-        ...item,
+        ...rest,
         id: item.id.trim(),
         type: item.type.trim(),
         size: item.size.trim(),
@@ -133,7 +136,8 @@ export function trimBahamaItem(item: BahamaInventoryV2Item): BahamaInventoryV2It
             belysning: item.properties.belysning.trim(),
             varme: item.properties.varme.trim()
         },
-        comment: item.comment.trim()
+        comment: item.comment.trim(),
+        ...(manualValueSek !== undefined ? { manualValueSek } : {})
     };
 }
 
@@ -804,6 +808,32 @@ export function BahamaItemFormFields({
         }));
     };
 
+    const [manualValueText, setManualValueText] = useState<string>(() => (
+        formData.manualValueSek !== undefined ? String(formData.manualValueSek) : ''
+    ));
+
+    useEffect(() => {
+        setManualValueText(formData.manualValueSek !== undefined ? String(formData.manualValueSek) : '');
+    }, [formData.qrId, formData.manualValueSek]);
+
+    const handleManualValueChange = (event: ChangeEvent<HTMLInputElement>) => {
+        const raw = event.target.value;
+        setManualValueText(raw);
+        const parsed = normalizeManualValueSek(raw);
+        onChange((prev) => {
+            const { manualValueSek: _prevManual, ...rest } = prev;
+            return parsed !== undefined ? { ...rest, manualValueSek: parsed } : rest;
+        });
+    };
+
+    const handleClearManualValue = () => {
+        setManualValueText('');
+        onChange((prev) => {
+            const { manualValueSek: _prevManual, ...rest } = prev;
+            return rest;
+        });
+    };
+
     return (
         <div className="space-y-5">
             <section className="space-y-3.5">
@@ -937,6 +967,30 @@ export function BahamaItemFormFields({
                     />
                 </Field>
             </section>
+
+            <Field label="Eget lagervärde (kr)" surface={surface}>
+                <div className="flex items-center gap-2">
+                    <input
+                        type="text"
+                        inputMode="numeric"
+                        value={manualValueText}
+                        onChange={handleManualValueChange}
+                        disabled={disabled}
+                        className={styles.field}
+                        placeholder="Automatiskt från katalog"
+                        aria-label="Eget lagervärde i SEK"
+                    />
+                    {!disabled && manualValueText.trim().length > 0 ? (
+                        <button
+                            type="button"
+                            onClick={handleClearManualValue}
+                            className={`shrink-0 rounded-md border px-2.5 py-2 text-xs font-semibold transition-colors ${styles.pillIdle}`}
+                        >
+                            Rensa
+                        </button>
+                    ) : null}
+                </div>
+            </Field>
 
             <Field label="Kommentar" surface={surface}>
                 <textarea

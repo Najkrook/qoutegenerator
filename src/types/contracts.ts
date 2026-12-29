@@ -173,6 +173,7 @@ export interface BahamaInventoryV2Item {
     location: string;
     properties: BahamaInventoryProperties;
     comment: string;
+    manualValueSek?: number;
     createdAt: string;
     updatedAt: string;
     updatedByUid: string;

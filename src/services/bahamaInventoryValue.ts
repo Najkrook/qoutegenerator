@@ -21,6 +21,8 @@ export interface BahamaParasolValuationRow {
     size: string;
     status: BahamaInventoryStatus;
     priced: boolean;
+    isManualValue: boolean;
+    manualValueSek: number | null;
     baseEur: number;
     textileDeductionEur: number;
     heatingEur: number;
@@ -47,12 +49,14 @@ export interface BahamaInventoryValuation {
         missingTextileDeductionCostSek: number;
         addonsEur: number;
         addonsCostSek: number;
+        manualValueCount: number;
         unpricedItems: BahamaParasolValuationRow[];
         rows: BahamaParasolValuationRow[];
     };
     used: {
         total: BahamaValueBucket;
         missingTextileCount: number;
+        manualValueCount: number;
         unpricedCount: number;
         rows: BahamaParasolValuationRow[];
     };
@@ -348,6 +352,36 @@ export function valuateBahamaItem(
     const modelKey = resolveBahamaCatalogModel(item.type);
     const sizeKey = normalizeBahamaSizeKey(item.size);
     const missingTextile = isMissingBahamaTextile(item.properties.textil);
+    const costMultiplier = 1 - (marginPct / 100);
+
+    if (typeof item.manualValueSek === 'number' && Number.isFinite(item.manualValueSek) && item.manualValueSek >= 0) {
+        const manualCostSek = Math.round(item.manualValueSek);
+        const derivedRetailSek = costMultiplier > 0 ? manualCostSek / costMultiplier : manualCostSek;
+        return {
+            qrId: item.qrId,
+            id: item.id,
+            type: item.type,
+            modelKey,
+            size: item.size,
+            status: item.status,
+            priced: true,
+            isManualValue: true,
+            manualValueSek: manualCostSek,
+            baseEur: 0,
+            textileDeductionEur: 0,
+            heatingEur: 0,
+            lightingEur: 0,
+            frameEur: 0,
+            totalRetailEur: 0,
+            retailSek: derivedRetailSek,
+            costSek: manualCostSek,
+            missingTextile,
+            heatingLabel: null,
+            lightingLabel: null,
+            frameLabel: null,
+            unpricedReason: null
+        };
+    }
 
     if (!modelKey) {
         return {
@@ -358,6 +392,8 @@ export function valuateBahamaItem(
             size: item.size,
             status: item.status,
             priced: false,
+            isManualValue: false,
+            manualValueSek: null,
             baseEur: 0,
             textileDeductionEur: 0,
             heatingEur: 0,
@@ -386,6 +422,8 @@ export function valuateBahamaItem(
             size: item.size,
             status: item.status,
             priced: false,
+            isManualValue: false,
+            manualValueSek: null,
             baseEur: 0,
             textileDeductionEur: 0,
             heatingEur: 0,
@@ -415,7 +453,6 @@ export function valuateBahamaItem(
         0,
         baseEur - textileDeductionEur + heating.eur + lighting.eur + frame.eur
     );
-    const costMultiplier = 1 - (marginPct / 100);
     const retailSek = totalRetailEur * exchangeRate;
     const costSek = retailSek * costMultiplier;
 
@@ -427,6 +464,8 @@ export function valuateBahamaItem(
         size: item.size,
         status: item.status,
         priced: true,
+        isManualValue: false,
+        manualValueSek: null,
         baseEur,
         textileDeductionEur,
         heatingEur: heating.eur,
@@ -466,10 +505,12 @@ export function calculateBahamaInventoryValue(
     let activeMissingTextileCount = 0;
     let activeMissingTextileDeductionEur = 0;
     let activeAddonsEur = 0;
+    let activeManualValueCount = 0;
 
     const usedTotal = createEmptyBucket();
     const usedRows: BahamaParasolValuationRow[] = [];
     let usedMissingTextileCount = 0;
+    let usedManualValueCount = 0;
     let usedUnpricedCount = 0;
     let soldCount = 0;
 
@@ -488,25 +529,33 @@ export function calculateBahamaInventoryValue(
                 continue;
             }
             addToBucket(usedTotal, row.totalRetailEur, row.retailSek, row.costSek);
-            if (row.missingTextile && row.textileDeductionEur > 0) {
+            if (row.isManualValue) {
+                usedManualValueCount += 1;
+            } else if (row.missingTextile && row.textileDeductionEur > 0) {
                 usedMissingTextileCount += 1;
             }
             continue;
         }
 
         activeRows.push(row);
-        if (!row.priced || !row.modelKey) {
+        if (!row.priced) {
             activeUnpriced.push(row);
             continue;
         }
 
         addToBucket(activeTotal, row.totalRetailEur, row.retailSek, row.costSek);
-        addToBucket(byModel[row.modelKey], row.totalRetailEur, row.retailSek, row.costSek);
-        if (row.missingTextile && row.textileDeductionEur > 0) {
-            activeMissingTextileCount += 1;
-            activeMissingTextileDeductionEur += row.textileDeductionEur;
+        if (row.modelKey) {
+            addToBucket(byModel[row.modelKey], row.totalRetailEur, row.retailSek, row.costSek);
         }
-        activeAddonsEur += row.heatingEur + row.lightingEur + row.frameEur;
+        if (row.isManualValue) {
+            activeManualValueCount += 1;
+        } else {
+            if (row.missingTextile && row.textileDeductionEur > 0) {
+                activeMissingTextileCount += 1;
+                activeMissingTextileDeductionEur += row.textileDeductionEur;
+            }
+            activeAddonsEur += row.heatingEur + row.lightingEur + row.frameEur;
+        }
     }
 
     return {
@@ -520,12 +569,14 @@ export function calculateBahamaInventoryValue(
             missingTextileDeductionCostSek: activeMissingTextileDeductionEur * resolvedExchangeRate * costMultiplier,
             addonsEur: activeAddonsEur,
             addonsCostSek: activeAddonsEur * resolvedExchangeRate * costMultiplier,
+            manualValueCount: activeManualValueCount,
             unpricedItems: activeUnpriced,
             rows: activeRows
         },
         used: {
             total: usedTotal,
             missingTextileCount: usedMissingTextileCount,
+            manualValueCount: usedManualValueCount,
             unpricedCount: usedUnpricedCount,
             rows: usedRows
         },

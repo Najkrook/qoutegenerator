@@ -57,6 +57,20 @@ function normalizeString(value: unknown): string {
     return typeof value === 'string' ? value.trim() : '';
 }
 
+export function normalizeManualValueSek(value: unknown): number | undefined {
+    if (value === null || value === undefined || value === '') {
+        return undefined;
+    }
+    const cleaned = typeof value === 'string'
+        ? value.replace(/\s+/g, '').replace(',', '.')
+        : value;
+    const parsed = Number(cleaned);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+        return undefined;
+    }
+    return Math.round(parsed);
+}
+
 function normalizeBahamaStatus(value: unknown): BahamaInventoryStatus {
     const normalized = normalizeString(value).toLowerCase();
     return BAHAMA_INVENTORY_STATUSES.includes(normalized as BahamaInventoryStatus)
@@ -103,6 +117,7 @@ export function normalizeBahamaV2Item(value: unknown): BahamaInventoryV2Item | n
     }
 
     const now = new Date().toISOString();
+    const manualValueSek = normalizeManualValueSek(value.manualValueSek);
     return {
         qrId: normalizeString(value.qrId),
         id,
@@ -112,6 +127,7 @@ export function normalizeBahamaV2Item(value: unknown): BahamaInventoryV2Item | n
         location: normalizeString(value.location),
         properties: normalizeBahamaProperties(value.properties),
         comment: normalizeString(value.comment),
+        ...(manualValueSek !== undefined ? { manualValueSek } : {}),
         createdAt: normalizeString(value.createdAt) || now,
         updatedAt: normalizeString(value.updatedAt) || normalizeString(value.createdAt) || now,
         updatedByUid: normalizeString(value.updatedByUid),

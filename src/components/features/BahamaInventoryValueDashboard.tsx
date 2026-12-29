@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { IconPencil, IconRotateClockwise } from '@tabler/icons-react';
 import { useAuth } from '../../store/AuthContext';
 import {
     calculateBahamaInventoryValue,
@@ -7,6 +8,7 @@ import {
     type BahamaCatalogModelKey,
     type BahamaParasolValuationRow
 } from '../../services/bahamaInventoryValue';
+import { normalizeManualValueSek } from '../../views/inventoryData';
 import { marginSettingsService, normalizeQuoteMarginSettings } from '../../services/marginSettingsService';
 import type { BahamaInventoryStatus, InventoryData, QuoteMarginSettings } from '../../types/contracts';
 
@@ -16,6 +18,7 @@ interface BahamaInventoryValueDashboardProps {
     defaultExchangeRate?: number;
     selectedItemQrId?: string | null;
     onSelectItem?: (qrId: string) => void;
+    onUpdateManualValue?: (qrId: string, manualValueSek: number | null) => void;
 }
 
 const STATUS_LABELS: Record<BahamaInventoryStatus, string> = {
@@ -70,13 +73,16 @@ export function BahamaInventoryValueDashboard({
     cloudInventoryData,
     defaultExchangeRate = DEFAULT_BAHAMA_EXCHANGE_RATE,
     selectedItemQrId = null,
-    onSelectItem
+    onSelectItem,
+    onUpdateManualValue
 }: BahamaInventoryValueDashboardProps) {
     const { canViewEverything } = useAuth();
     const initialRate = sanitizeExchangeRate(defaultExchangeRate, DEFAULT_BAHAMA_EXCHANGE_RATE);
     const [marginSettings, setMarginSettings] = useState<QuoteMarginSettings>(() => normalizeQuoteMarginSettings(null));
     const [rateInput, setRateInput] = useState<string>(() => formatInitialRateInput(initialRate));
     const [showDetails, setShowDetails] = useState(false);
+    const [editingValueQrId, setEditingValueQrId] = useState<string | null>(null);
+    const [editingValueText, setEditingValueText] = useState('');
 
     useEffect(() => {
         if (!canViewEverything) {
@@ -130,6 +136,35 @@ export function BahamaInventoryValueDashboard({
     const usedCostDelta = Math.round(currentValuation.used.total.costSek - savedValuation.used.total.costSek);
     const marginLabel = formatMarginPct(currentValuation.marginPct);
     const detailRows = [...currentValuation.active.rows, ...currentValuation.used.rows];
+    const totalManualValueCount = currentValuation.active.manualValueCount + currentValuation.used.manualValueCount;
+
+    const startEditingRowValue = (row: BahamaParasolValuationRow) => {
+        setEditingValueQrId(row.qrId);
+        setEditingValueText(
+            row.manualValueSek !== null
+                ? String(row.manualValueSek)
+                : row.priced
+                    ? String(Math.round(row.costSek))
+                    : ''
+        );
+    };
+
+    const commitEditingRowValue = (qrId: string) => {
+        if (!onUpdateManualValue) {
+            setEditingValueQrId(null);
+            return;
+        }
+        const trimmed = editingValueText.trim();
+        if (!trimmed) {
+            onUpdateManualValue(qrId, null);
+        } else {
+            const parsed = normalizeManualValueSek(trimmed);
+            if (parsed !== undefined) {
+                onUpdateManualValue(qrId, parsed);
+            }
+        }
+        setEditingValueQrId(null);
+    };
 
     const modelBreakdown: Array<{ key: BahamaCatalogModelKey; label: string; accentClass: string }> = [
         { key: 'Jumbrella', label: 'Jumbrella', accentClass: 'bg-amber-300' },
@@ -252,6 +287,7 @@ export function BahamaInventoryValueDashboard({
                                             const tags = getRowAdjustmentTags(row);
                                             const isSelected = Boolean(selectedItemQrId && row.qrId === selectedItemQrId);
                                             const isClickable = Boolean(onSelectItem && row.qrId);
+                                            const isEditingValue = Boolean(onUpdateManualValue && editingValueQrId === row.qrId);
                                             return (
                                                 <tr
                                                     key={row.qrId || row.id}
@@ -282,7 +318,27 @@ export function BahamaInventoryValueDashboard({
                                                     </td>
                                                     <td className="px-3 py-1.5 text-slate-400">{STATUS_LABELS[row.status]}</td>
                                                     <td className="px-3 py-1.5">
-                                                        {!row.priced ? (
+                                                        {row.isManualValue ? (
+                                                            <span className="inline-flex items-center gap-1.5">
+                                                                <span className="rounded bg-[#e8e1d4]/15 px-1.5 py-0.5 text-[11px] font-semibold text-[#e8e1d4]">
+                                                                    Manuellt
+                                                                </span>
+                                                                {onUpdateManualValue ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(event) => {
+                                                                            event.stopPropagation();
+                                                                            onUpdateManualValue(row.qrId, null);
+                                                                        }}
+                                                                        aria-label={`Återställ katalogvärde för ${row.id}`}
+                                                                        title="Återställ till katalogvärde"
+                                                                        className="inline-flex cursor-pointer items-center rounded p-0.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-slate-100"
+                                                                    >
+                                                                        <IconRotateClockwise size={13} aria-hidden="true" />
+                                                                    </button>
+                                                                ) : null}
+                                                            </span>
+                                                        ) : !row.priced ? (
                                                             <span className="text-amber-300">{row.unpricedReason}</span>
                                                         ) : tags.length > 0 ? (
                                                             <span className="text-slate-300">{tags.join(' · ')}</span>
@@ -290,8 +346,49 @@ export function BahamaInventoryValueDashboard({
                                                             <span className="text-slate-500">Standard</span>
                                                         )}
                                                     </td>
-                                                    <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-slate-100">
-                                                        {row.priced ? formatSek(row.costSek) : '—'}
+                                                    <td
+                                                        className="px-3 py-1.5 text-right font-semibold tabular-nums text-slate-100"
+                                                        onClick={onUpdateManualValue ? (event) => event.stopPropagation() : undefined}
+                                                    >
+                                                        {isEditingValue ? (
+                                                            <input
+                                                                autoFocus
+                                                                type="text"
+                                                                inputMode="numeric"
+                                                                aria-label={`Eget lagervärde i SEK för ${row.id}`}
+                                                                value={editingValueText}
+                                                                onChange={(event) => setEditingValueText(event.target.value)}
+                                                                onBlur={() => commitEditingRowValue(row.qrId)}
+                                                                onKeyDown={(event) => {
+                                                                    if (event.key === 'Enter') {
+                                                                        event.preventDefault();
+                                                                        commitEditingRowValue(row.qrId);
+                                                                    } else if (event.key === 'Escape') {
+                                                                        event.preventDefault();
+                                                                        setEditingValueQrId(null);
+                                                                    }
+                                                                }}
+                                                                placeholder="kr"
+                                                                className="w-24 rounded border border-[#e8e1d4] bg-[#0f161b] px-2 py-0.5 text-right text-xs font-semibold tabular-nums text-slate-100 outline-none"
+                                                            />
+                                                        ) : onUpdateManualValue ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(event) => {
+                                                                    event.stopPropagation();
+                                                                    startEditingRowValue(row);
+                                                                }}
+                                                                aria-label={`Justera värde för ${row.id}`}
+                                                                className={`inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-right font-semibold tabular-nums transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#e8e1d4] ${
+                                                                    row.priced ? 'text-slate-100' : 'text-amber-300'
+                                                                }`}
+                                                            >
+                                                                <span>{row.priced ? formatSek(row.costSek) : 'Sätt värde'}</span>
+                                                                <IconPencil size={12} className="opacity-60" aria-hidden="true" />
+                                                            </button>
+                                                        ) : (
+                                                            row.priced ? formatSek(row.costSek) : '—'
+                                                        )}
                                                     </td>
                                                     <td className="px-3 py-1.5 text-right tabular-nums text-slate-400">
                                                         {row.priced ? formatSek(row.retailSek) : '—'}
@@ -366,6 +463,11 @@ export function BahamaInventoryValueDashboard({
                             Inga värme-, belysnings- eller Fancy Frame-tillägg på aktiva parasoller.
                         </p>
                     )}
+                    {totalManualValueCount > 0 ? (
+                        <p className="m-0 text-[11px] text-[#e8e1d4] tabular-nums">
+                            {totalManualValueCount} st med manuellt justerat lagervärde.
+                        </p>
+                    ) : null}
                     {currentValuation.soldCount > 0 ? (
                         <p className="m-0 text-[11px] text-slate-500 tabular-nums">
                             {currentValuation.soldCount} st sålda parasoller ingår inte i lagervärdet.

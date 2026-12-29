@@ -220,4 +220,62 @@ describe('BahamaInventoryValueDashboard', () => {
         expect(onSelectItem).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222');
         expect(screen.getByRole('region', { name: 'BaHaMa lagervärde' }).textContent).toContain('One');
     });
+
+    it('supports inline editing and resetting manualValueSek directly in the valuation table', () => {
+        const onUpdateManualValue = vi.fn();
+        const inventory = createDefaultInventoryData();
+        inventory.bahamaV2 = [
+            makeItem({
+                qrId: '11111111-1111-4111-8111-111111111111',
+                id: 'BA-021',
+                type: 'outSide',
+                size: '4x4'
+            }),
+            makeItem({
+                qrId: '22222222-2222-4222-8222-222222222222',
+                id: 'BA-014',
+                type: 'Jumbrella',
+                size: '4x4 Kvadrat',
+                status: 'used',
+                manualValueSek: 8000
+            })
+        ];
+
+        render(
+            <AuthContext.Provider value={{
+                user: { uid: 'admin-1', email: 'admin@example.com' },
+                loading: false,
+                accessLevel: 'full',
+                canViewEverything: true,
+                canStartQuote: true,
+                canAccessSketch: true,
+                canAccessQuoteHistory: true,
+                canExportSketchToQuote: true,
+                login: vi.fn(),
+                logout: vi.fn(),
+                retailer: null,
+                isRetailer: false
+            }}>
+                <BahamaInventoryValueDashboard
+                    inventoryData={inventory}
+                    cloudInventoryData={inventory}
+                    onUpdateManualValue={onUpdateManualValue}
+                />
+            </AuthContext.Provider>
+        );
+
+        expect(screen.getByRole('region', { name: 'BaHaMa lagervärde' }).textContent)
+            .toContain('1 st med manuellt justerat lagervärde.');
+
+        fireEvent.click(screen.getByRole('button', { name: /Visa värdering per parasoll \(2\)/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Justera värde för BA-021' }));
+
+        const valueInput = screen.getByLabelText('Eget lagervärde i SEK för BA-021');
+        fireEvent.change(valueInput, { target: { value: '25000' } });
+        fireEvent.keyDown(valueInput, { key: 'Enter' });
+        expect(onUpdateManualValue).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 25000);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Återställ katalogvärde för BA-014' }));
+        expect(onUpdateManualValue).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222', null);
+    });
 });

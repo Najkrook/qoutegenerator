@@ -387,6 +387,57 @@ describe('InventoryManager BaHaMa V2 workflow', () => {
         expect(container.querySelector('input[aria-label="Lager-ID"]').value).toBe('BA-021');
     });
 
+    it('updates manualValueSek inline from the valuation table into pending inventory changes', async () => {
+        const oddItem = {
+            ...inventoryItem,
+            qrId: '22222222-2222-4222-8222-222222222222',
+            id: 'BA-021',
+            type: 'outSide',
+            size: '4x4'
+        };
+        const { container, dispatch } = await renderInventoryManager({
+            inventoryData: { bahama: [], bahamaV2: [oddItem], clickitup: {}, notes: '' },
+            cloudInventoryData: { bahama: [], bahamaV2: [oddItem], clickitup: {}, notes: '' }
+        });
+
+        const toggleButton = Array.from(container.querySelectorAll('button')).find((button) => (
+            button.textContent.includes('Visa värdering per parasoll')
+        ));
+        await act(async () => {
+            toggleButton.click();
+            await Promise.resolve();
+        });
+
+        const adjustButton = Array.from(container.querySelectorAll('button')).find((button) => (
+            button.getAttribute('aria-label') === 'Justera värde för BA-021'
+        ));
+        await act(async () => {
+            adjustButton.click();
+            await Promise.resolve();
+        });
+
+        const inlineInput = container.querySelector('input[aria-label="Eget lagervärde i SEK för BA-021"]');
+        dispatch.mockClear();
+        await act(async () => {
+            setInputValue(inlineInput, '22000');
+            await Promise.resolve();
+        });
+        await act(async () => {
+            inlineInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            await Promise.resolve();
+        });
+
+        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'SET_INVENTORY_DATA',
+            payload: expect.objectContaining({
+                bahamaV2: [expect.objectContaining({
+                    id: 'BA-021',
+                    manualValueSek: 22000
+                })]
+            })
+        }));
+    });
+
     it('switches between BaHaMa and ClickitUp without changing ClickitUp grid flow', async () => {
         const { container, dispatch } = await renderInventoryManager();
         const bahamaAccessoriesShortcut = Array.from(container.querySelectorAll('nav button')).find((button) => button.textContent.includes('BaHaMa tillbehör'));

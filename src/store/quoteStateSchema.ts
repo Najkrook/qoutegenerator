@@ -244,6 +244,13 @@ function normalizeBahamaV2Items(value: unknown): BahamaInventoryV2Item[] {
         seen.add(id);
 
         const properties = toRecord(record.properties);
+        const rawManualValue = record.manualValueSek;
+        const parsedManualValue = rawManualValue === null || rawManualValue === undefined || rawManualValue === ''
+            ? NaN
+            : Number(typeof rawManualValue === 'string' ? rawManualValue.replace(/\s+/g, '').replace(',', '.') : rawManualValue);
+        const manualValueSek = Number.isFinite(parsedManualValue) && parsedManualValue >= 0
+            ? Math.round(parsedManualValue)
+            : undefined;
         return [{
             qrId: normalizeInventoryString(record.qrId),
             id,
@@ -259,6 +266,7 @@ function normalizeBahamaV2Items(value: unknown): BahamaInventoryV2Item[] {
                 varme: normalizeInventoryString(properties.varme)
             },
             comment: normalizeInventoryString(record.comment),
+            ...(manualValueSek !== undefined ? { manualValueSek } : {}),
             createdAt: normalizeInventoryString(record.createdAt) || now,
             updatedAt: normalizeInventoryString(record.updatedAt) || normalizeInventoryString(record.createdAt) || now,
             updatedByUid: normalizeInventoryString(record.updatedByUid),

@@ -438,6 +438,24 @@ export function InventoryManager(_props: InventoryManagerProps) {
         handleSaveBahamaItem(item, null);
     };
 
+    const handleUpdateBahamaManualValue = (qrId: string, manualValueSek: number | null) => {
+        const targetItem = bahamaItems.find((candidate) => candidate.qrId === qrId);
+        if (!targetItem) {
+            return;
+        }
+        const now = new Date().toISOString();
+        const { manualValueSek: _prevManual, ...rest } = targetItem;
+        const nextItem: BahamaInventoryV2Item = {
+            ...rest,
+            ...(manualValueSek !== null ? { manualValueSek } : {}),
+            updatedAt: now,
+            updatedByUid: getUserUid(user),
+            updatedByEmail: getUserEmail(user)
+        };
+        replaceBahamaItems(bahamaItems.map((candidate) => candidate.qrId === qrId ? nextItem : candidate));
+        setMoveHistory([]);
+    };
+
     const handleSaveBahamaItem = (item: BahamaInventoryV2Item, previousId: string | null) => {
         const now = new Date().toISOString();
         const userEmail = getUserEmail(user);
@@ -935,6 +953,7 @@ export function InventoryManager(_props: InventoryManagerProps) {
                                 defaultExchangeRate={state.exchangeRate}
                                 selectedItemQrId={selectedBahamaQrId}
                                 onSelectItem={handleJumpToBahamaItem}
+                                onUpdateManualValue={handleUpdateBahamaManualValue}
                             />
                         ) : null}
                         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">

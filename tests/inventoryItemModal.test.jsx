@@ -384,4 +384,57 @@ describe('InventoryItemModal', () => {
         expect(await openOptionsForInput(sizeInput)).toContain('7x7 Kvadrat');
         expect(await openOptionsForInput(sizeInput)).not.toContain('2x2');
     });
+
+    it('allows setting and clearing an optional manualValueSek override in the inspector', async () => {
+        const { container, onSave } = await renderModal({
+            item: {
+                qrId: '11111111-1111-4111-8111-111111111111',
+                id: 'BA-014',
+                type: 'Jumbrella',
+                size: '4x4 Kvadrat',
+                status: 'used',
+                location: '',
+                properties: { stativ: '7016', textil: '', fot: '', belysning: '', varme: '' },
+                comment: '',
+                createdAt: '2026-06-01T10:00:00.000Z',
+                updatedAt: '2026-06-01T10:00:00.000Z',
+                updatedByUid: '',
+                updatedByEmail: ''
+            },
+            mode: 'edit',
+            existingIds: ['BA-014']
+        });
+
+        const manualInput = container.querySelector('input[aria-label="Eget lagervärde i SEK"]');
+        const form = container.querySelector('form');
+
+        await act(async () => {
+            setInputValue(manualInput, '18500');
+            await Promise.resolve();
+        });
+
+        await act(async () => {
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            await Promise.resolve();
+        });
+
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+            id: 'BA-014',
+            manualValueSek: 18500
+        }), 'BA-014');
+
+        const clearButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Rensa');
+        await act(async () => {
+            clearButton.click();
+            await Promise.resolve();
+        });
+
+        await act(async () => {
+            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+            await Promise.resolve();
+        });
+
+        const lastSaved = onSave.mock.calls.at(-1)[0];
+        expect(lastSaved.manualValueSek).toBeUndefined();
+    });
 });

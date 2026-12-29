@@ -85,6 +85,7 @@ export function BahamaCreateDialog({
             status: trimmed.status,
             location: nextLocation,
             properties: { ...trimmed.properties },
+            ...(trimmed.manualValueSek !== undefined ? { manualValueSek: trimmed.manualValueSek } : {}),
             comment: ''
         }));
     };
