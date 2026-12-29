@@ -61,13 +61,13 @@ describe('BaHaMa inventory valuation', () => {
         expect(valuation.marginPct).toBe(40);
         expect(valuation.exchangeRate).toBe(DEFAULT_BAHAMA_EXCHANGE_RATE);
         expect(valuation.active.total.qty).toBe(3);
-        expect(valuation.active.total.retailEur).toBe(3060 + 1700 + 7440);
-        expect(valuation.active.total.retailSek).toBeCloseTo((3060 + 1700 + 7440) * 12.2, 6);
-        expect(valuation.active.total.costSek).toBeCloseTo((3060 + 1700 + 7440) * 12.2 * 0.6, 6);
+        expect(valuation.active.total.retailEur).toBe(3120 + 1740 + 7590);
+        expect(valuation.active.total.retailSek).toBeCloseTo((3120 + 1740 + 7590) * 12.2, 6);
+        expect(valuation.active.total.costSek).toBeCloseTo((3120 + 1740 + 7590) * 12.2 * 0.6, 6);
 
-        expect(valuation.active.byModel.Jumbrella.retailEur).toBe(3060);
-        expect(valuation.active.byModel.Pure.retailEur).toBe(1700);
-        expect(valuation.active.byModel['Jumbrella XL'].retailEur).toBe(7440);
+        expect(valuation.active.byModel.Jumbrella.retailEur).toBe(3120);
+        expect(valuation.active.byModel.Pure.retailEur).toBe(1740);
+        expect(valuation.active.byModel['Jumbrella XL'].retailEur).toBe(7590);
         expect(valuation.active.missingTextileCount).toBe(0);
     });
 
@@ -85,45 +85,45 @@ describe('BaHaMa inventory valuation', () => {
             40,
             12.2
         );
-        expect(missingStandard.baseEur).toBe(3060);
-        expect(missingStandard.textileDeductionEur).toBe(1220);
-        expect(missingStandard.totalRetailEur).toBe(3060 - 1220);
+        expect(missingStandard.baseEur).toBe(3120);
+        expect(missingStandard.textileDeductionEur).toBe(1260);
+        expect(missingStandard.totalRetailEur).toBe(3120 - 1260);
 
         const missing3x35 = valuateBahamaItem(
             makeParasol({ type: 'Jumbrella', size: '3x3,5 Rektangel', properties: { textil: 'Ingen' } }),
             40,
             12.2
         );
-        expect(missing3x35.baseEur).toBe(2650);
-        expect(missing3x35.textileDeductionEur).toBe(1020);
-        expect(missing3x35.totalRetailEur).toBe(2650 - 1020);
+        expect(missing3x35.baseEur).toBe(2630);
+        expect(missing3x35.textileDeductionEur).toBe(1060);
+        expect(missing3x35.totalRetailEur).toBe(2630 - 1060);
 
         const missing4x45 = valuateBahamaItem(
             makeParasol({ type: 'Jumbrella', size: '4x4,5 Rektangel', properties: { textil: 'Saknas' } }),
             40,
             12.2
         );
-        expect(missing4x45.baseEur).toBe(3540);
-        expect(missing4x45.textileDeductionEur).toBe(1260);
-        expect(missing4x45.totalRetailEur).toBe(3540 - 1260);
+        expect(missing4x45.baseEur).toBe(3630);
+        expect(missing4x45.textileDeductionEur).toBe(1300);
+        expect(missing4x45.totalRetailEur).toBe(3630 - 1300);
 
         const missingPure = valuateBahamaItem(
             makeParasol({ type: 'Pure', size: 'Ø3', properties: { textil: '' } }),
             40,
             12.2
         );
-        expect(missingPure.baseEur).toBe(1450);
-        expect(missingPure.textileDeductionEur).toBe(670);
-        expect(missingPure.totalRetailEur).toBe(1450 - 670);
+        expect(missingPure.baseEur).toBe(1490);
+        expect(missingPure.textileDeductionEur).toBe(700);
+        expect(missingPure.totalRetailEur).toBe(1490 - 700);
 
         const missingXl = valuateBahamaItem(
             makeParasol({ type: 'XL', size: '5x5 Kvadrat', properties: { textil: '' } }),
             40,
             12.2
         );
-        expect(missingXl.baseEur).toBe(7440);
-        expect(missingXl.textileDeductionEur).toBe(3310);
-        expect(missingXl.totalRetailEur).toBe(7440 - 3310);
+        expect(missingXl.baseEur).toBe(7590);
+        expect(missingXl.textileDeductionEur).toBe(3410);
+        expect(missingXl.totalRetailEur).toBe(7590 - 3410);
     });
 
     it('adds Heaters (4x FLEX), Premod, Classic, Magic and Fancy Frame (Oak/Rust/Concrete) prices', () => {
@@ -142,13 +142,13 @@ describe('BaHaMa inventory valuation', () => {
             40,
             10
         );
-        expect(jumbFull.baseEur).toBe(4070);
-        expect(jumbFull.heatingEur).toBe(3070);
-        expect(jumbFull.lightingEur).toBe(640);
-        expect(jumbFull.frameEur).toBe(670);
-        expect(jumbFull.totalRetailEur).toBe(4070 + 3070 + 640 + 670);
-        expect(jumbFull.retailSek).toBe((4070 + 3070 + 640 + 670) * 10);
-        expect(jumbFull.costSek).toBeCloseTo((4070 + 3070 + 640 + 670) * 10 * 0.6, 6);
+        expect(jumbFull.baseEur).toBe(4150);
+        expect(jumbFull.heatingEur).toBe(3150);
+        expect(jumbFull.lightingEur).toBe(660);
+        expect(jumbFull.frameEur).toBe(690);
+        expect(jumbFull.totalRetailEur).toBe(4150 + 3150 + 660 + 690);
+        expect(jumbFull.retailSek).toBe((4150 + 3150 + 660 + 690) * 10);
+        expect(jumbFull.costSek).toBeCloseTo((4150 + 3150 + 660 + 690) * 10 * 0.6, 6);
 
         const jumbPremod = valuateBahamaItem(
             makeParasol({
@@ -164,7 +164,7 @@ describe('BaHaMa inventory valuation', () => {
             40,
             10
         );
-        expect(jumbPremod.totalRetailEur).toBe(3060 - 1220 + 1510 + 1400 + 670);
+        expect(jumbPremod.totalRetailEur).toBe(3120 - 1260 + 1550 + 1440 + 690);
 
         const xlPremod = valuateBahamaItem(
             makeParasol({
@@ -180,7 +180,7 @@ describe('BaHaMa inventory valuation', () => {
             40,
             10
         );
-        expect(xlPremod.totalRetailEur).toBe(8670 + 1980 + 1690 + 890);
+        expect(xlPremod.totalRetailEur).toBe(8850 + 2030 + 1730 + 920);
 
         const pureWithOptions = valuateBahamaItem(
             makeParasol({
@@ -196,7 +196,7 @@ describe('BaHaMa inventory valuation', () => {
             40,
             10
         );
-        expect(pureWithOptions.totalRetailEur).toBe(2150);
+        expect(pureWithOptions.totalRetailEur).toBe(2200);
     });
 
     it('excludes sold items, separates used items, includes reserved/needs-review in active and flags unpriced items', () => {
@@ -212,12 +212,12 @@ describe('BaHaMa inventory valuation', () => {
         const valuation = calculateBahamaInventoryValue(items, { marginPct: 40, exchangeRate: 10 });
 
         expect(valuation.active.total.qty).toBe(3);
-        expect(valuation.active.total.retailEur).toBe(3060 + 1700 + 1460);
+        expect(valuation.active.total.retailEur).toBe(3120 + 1740 + 1500);
         expect(valuation.active.unpricedItems).toHaveLength(1);
         expect(valuation.active.unpricedItems[0].id).toBe('BA-006');
 
         expect(valuation.used.total.qty).toBe(1);
-        expect(valuation.used.total.retailEur).toBe(4070);
+        expect(valuation.used.total.retailEur).toBe(4150);
         expect(valuation.soldCount).toBe(1);
     });
 });

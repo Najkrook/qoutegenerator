@@ -42,7 +42,12 @@ function formatAmount(value: number): string {
 }
 
 function formatSourcePrice(entry: PriceListEntry): string {
-    return `${formatAmount(entry.unitPrice)} ${entry.currency}`;
+    const hasDecimals = !Number.isInteger(entry.unitPrice);
+    const formatted = new Intl.NumberFormat('sv-SE', {
+        minimumFractionDigits: hasDecimals ? 2 : 0,
+        maximumFractionDigits: hasDecimals ? 2 : 0
+    }).format(Number(entry.unitPrice) || 0);
+    return `${formatted} ${entry.currency}`;
 }
 
 function formatSek(value: number): string {

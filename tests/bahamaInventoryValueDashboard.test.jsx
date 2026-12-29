@@ -128,10 +128,10 @@ describe('BahamaInventoryValueDashboard', () => {
         renderDashboard({ inventoryData: inventory, cloudInventoryData: inventory, defaultExchangeRate: 10 });
 
         const region = screen.getByRole('region', { name: 'BaHaMa lagervärde' });
-        const activeEur = 3060 - 1220 + 1510 + 640 + 670;
+        const activeEur = 3120 - 1260 + 1550 + 660 + 690;
         const activeRetailSek = Math.round(activeEur * 10).toLocaleString('sv-SE');
         const activeCostSek = Math.round(activeEur * 10 * 0.6).toLocaleString('sv-SE');
-        const usedCostSek = Math.round(1700 * 10 * 0.6).toLocaleString('sv-SE');
+        const usedCostSek = Math.round(1740 * 10 * 0.6).toLocaleString('sv-SE');
 
         expect(region.textContent).toContain(`${activeCostSek} kr`);
         expect(region.textContent).toContain(`Rek. ut till kund: ${activeRetailSek} kr`);
@@ -175,7 +175,7 @@ describe('BahamaInventoryValueDashboard', () => {
 
         renderDashboard({ inventoryData: local, cloudInventoryData: cloud, defaultExchangeRate: 10 });
 
-        const expectedAt45 = Math.round(3060 * 10 * 0.55).toLocaleString('sv-SE');
+        const expectedAt45 = Math.round(3120 * 10 * 0.55).toLocaleString('sv-SE');
         await waitFor(() => {
             expect(screen.getByText('Inköpsvärde (−45% marginal)')).toBeTruthy();
         });

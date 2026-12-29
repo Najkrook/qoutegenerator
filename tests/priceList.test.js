@@ -19,7 +19,16 @@ describe('price list catalog module', () => {
             kind: 'product',
             name: 'Jumbrella',
             size: '3x3 Kvadrat',
-            unitPrice: 2390,
+            unitPrice: 2450,
+            currency: 'EUR',
+            variantCategory: 'Kvadrat'
+        }));
+        expect(entries).toContainEqual(expect.objectContaining({
+            lineId: 'BaHaMa',
+            kind: 'product',
+            name: 'One',
+            size: '4x4 Kvadrat',
+            unitPrice: 5277.31,
             currency: 'EUR',
             variantCategory: 'Kvadrat'
         }));
@@ -27,7 +36,7 @@ describe('price list catalog module', () => {
             lineId: 'BaHaMa',
             kind: 'addon',
             name: 'Gjuthylsa Jumbrella',
-            unitPrice: 560,
+            unitPrice: 580,
             currency: 'EUR'
         }));
         expect(entries).toContainEqual(expect.objectContaining({
@@ -90,8 +99,8 @@ describe('price list catalog module', () => {
         expect(getVisiblePriceListLineIds(catalogData, true, retailer)).toEqual(['BaHaMa']);
         expect(getVisiblePriceListLineIds(catalogData, false, retailer)).toEqual(Object.keys(catalogData));
         expect(getRetailerLineDiscount('BaHaMa', true, retailer)).toBe(20);
-        expect(convertPriceListEntryToSek(jumbrella, 12.2)).toBe(29158);
-        expect(applyPriceListDiscount(29158, 20)).toBeCloseTo(23326.4);
+        expect(convertPriceListEntryToSek(jumbrella, 12.2)).toBe(29890);
+        expect(applyPriceListDiscount(29890, 20)).toBeCloseTo(23912);
     });
 
     it('preserves explicit price-on-request entries', () => {

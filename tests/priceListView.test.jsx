@@ -126,10 +126,20 @@ describe('PriceList', () => {
         expect(screen.getByRole('button', { name: 'BaHaMa' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'ClickitUp' })).toBeNull();
         expect(container.textContent).toContain('20% rabatt');
-        expect(container.textContent).toContain('2 390 EUR');
-        expect(container.textContent).toContain('29 158 SEK');
-        expect(container.textContent).toContain('23 326 SEK');
+        expect(container.textContent).toContain('2 450 EUR');
+        expect(container.textContent).toContain('29 890 SEK');
+        expect(container.textContent).toContain('23 912 SEK');
         expect(container.textContent).not.toContain('ClickitUp Sektion');
+    });
+
+    it('renders decimal EUR source prices accurately for BaHaMa One', () => {
+        const { container } = renderPriceList({
+            route: '/price-list?line=BaHaMa&kind=product&q=One'
+        });
+
+        expect(container.textContent).toContain('5 277,31 EUR');
+        expect(container.textContent).toContain('5 714,29 EUR');
+        expect(container.textContent).toContain('6 176,47 EUR');
     });
 
     it('renders price-on-request rows without calculated amounts', () => {
